@@ -2332,6 +2332,7 @@ def _writable(c):
 
 
 def _harness_under_root(c):
+    bg.harness_sha256()  # load and cache the companion validator before the path moves: otherwise step 2 depends on an earlier test having done it
     c.mp.setattr(bg, "__file__", str(c.world.sides["base"].export / "benchmark_gate.py"))
 
 
