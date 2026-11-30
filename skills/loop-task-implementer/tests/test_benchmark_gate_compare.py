@@ -5922,3 +5922,108 @@ def test_snapshot_venv_refuses_a_path_planted_after_its_check_and_does_not_repla
     with pytest.raises(bg.BenchmarkGateError) as info:
         bg.snapshot_venv(str(tmp_path / "bin"), str(target))
     assert info.value.code == "DEST_REJECTED" and target.read_text() == "planted"
+
+
+# --- I10: the remaining deviations from the parent design are declared in section 9 ---
+
+def _section_9_items(width):
+    """Section 9 split at its item numbers, taken in order (1, 2, 3, ...) from the normalised text, so a re-wrap cannot move a split."""
+    spec = _spec_text()
+    flat = _normal(_rewrap(spec[re.search(r"^##\s+9\.\s+Deviations", spec, re.M).end():], width))
+    starts, position = [], 0
+    for number in range(1, 26):
+        match = re.compile(rf"(?:^| ){number}\. ").search(flat, position)
+        assert match, f"section 9 has no item {number}"
+        starts.append(match.start())
+        position = match.end()
+    return {number: flat[start:end] for number, (start, end) in enumerate(zip(starts, [*starts[1:], len(flat)]), 1)}
+
+
+# item -> (the keywords it must state, the tests that pin its code fact)
+SECTION_9_ADDITIONS = {
+    9: (("outside the dispatch root", "new on every call", "group- or other-writable", "poll, pid and log files", "export_changed"),
+        ("test_out_path_rejections", "test_step12_detects_each_tamper")),
+    14: (("builder_authored", "copy the benchmark file into the base export at the same repo-relative path", "regular non-symlink file"),
+         ("test_run_once_declares_that_it_ignores_pythonpath_and_the_child_environment_really_drops_it",)),
+    15: (("distinct siblings", "dest_rejected", "exit 2"), ("test_step4_roots_must_be_distinct_siblings_of_ours",)),
+    16: (("failed start probe skips both", "failed end probe skips only the end check", "show host_check"),
+         ("test_a_failed_start_probe_skips_both_checks_and_the_end_probe_does_not_run", "test_a_bad_end_probe_skips_the_end_check")),
+    17: (("step 13, after step 12", "can be missed", "the probe is not moved"), ()),
+    18: (("real path", "must not label python as a version"), ("test_the_result_key_python_is_the_interpreters_path_not_its_version",)),
+    19: (("not a rerun command", "empty.ini", "cleanup", "first run of each side", "from run-once or compare"), ()),
+    20: (("(path, token)", "at most 20 entries", "200 characters", "from the diff"), ("test_a_long_path_drops_the_matched_line_from_the_diff_hit",)),
+    21: (("head_output_too_large is not_improved", "no builder-fixable value", "c4e must do", "diff_uncheckable rejected", "export_rejected rejected",
+          "head_output_too_large not_improved", "base_output_too_large inconclusive", "trace_unavailable inconclusive"),
+         ("test_vocabularies_are_pinned_exactly",)),
+    22: (("git ls-tree on the base commit", "file listing"), ("test_overlay_origin_pass_through",)),
+    23: (("orchestrator to hold both pins", "must not take them from the reviewer", "provisioning step can write", "does not record them",
+          "c4e must update the parent"), ("test_the_result_does_not_record_the_pins",)),
+    24: (("can exist at --out on exit 2", "must be ignored", "without a valid result: line counts as 2", "must not treat"),
+         ("test_exit_1_without_a_valid_result_line_is_not_a_result", "test_a_result_file_can_exist_on_exit_2")),
+    25: (("retired by c4e", "editable install of one side's export", "site-packages inventories", "does not cover", "[r11]", "[r9]", "[r10]"),
+         ("test_one_exempt_editable_dist_per_side",)),
+}
+
+
+@pytest.mark.parametrize("width", DOC_WIDTHS)
+def test_section_9_declares_each_remaining_deviation_from_the_parent_design(width):
+    items = _section_9_items(width)
+    for number, (keywords, tests) in SECTION_9_ADDITIONS.items():
+        for keyword in keywords:
+            assert keyword in items[number], f"{keyword!r} is missing from section 9 item {number}"
+        for name in tests:
+            assert callable(globals().get(name)), f"section 9 item {number} relies on the missing test {name}"
+
+
+@pytest.mark.parametrize("width", DOC_WIDTHS)
+def test_a_measured_result_is_defined_alike_in_spec_2_3_the_trace_unavailable_row_and_the_module_docstring(width):
+    spec = _spec_text()
+    section_2_3 = _normal(spec[re.search(r"^###\s+2\.3\s", spec, re.M).start():re.search(r"^###\s+2\.4\s", spec, re.M).start()])
+    for where, text in (("spec 2.3", section_2_3), ("module docstring", _normal(_docstrings(width)[0]))):
+        for keyword in ("a measured result", "timed rounds completed and were evaluated", "or a host_busy_end", "trace_unavailable", "not the re-measure"):
+            assert keyword in text, f"{keyword!r} is missing from {where}"
+    row = next(line for line in spec.splitlines() if line.startswith("| T2 |"))
+    assert "no timed run happened, so it is not a measured result (2.3) and the retry is not the re-measure" in _normal(row)
+
+
+def test_the_run_once_docstring_and_spec_2_9_require_the_benchmark_copy_in_the_base_export():
+    spec = _spec_text()
+    section_2_9 = spec[re.search(r"^###\s+2\.9\s", spec, re.M).start():re.search(r"^###\s+2\.10\s", spec, re.M).start()]
+    for text in (bg.run_benchmark_once.__doc__, section_2_9):
+        flat = _normal(text)
+        assert "copy of the benchmark file" in flat and "same repo-relative path" in flat
+
+
+@posix_only
+def test_the_result_key_python_is_the_interpreters_path_not_its_version(case):
+    case.checks()
+    pin = case.interp(case.base.bin_dir)
+    assert case.common["python"] == pin.real_python and os.path.isabs(case.common["python"]) and os.path.isfile(case.common["python"])
+
+
+def test_a_long_path_drops_the_matched_line_from_the_diff_hit():
+    hit = {"path": "d/" * 99 + "x", "token": "sys.argv", "line_number": 7, "line": "the matched line"}
+    entry = " | ".join(str(value) for value in hit.values())  # as `_compare_checks` builds it
+    verdict = bg._Verdict("REJECTED", "BENCHMARK_AWARE_CODE", "BENCHMARK_AWARE_CODE", stage="pre_overlay", extra={"untrusted_text": [entry] * 25})
+    texts = bg._result_dict(verdict, {})["untrusted_text"]
+    assert len(texts) == 20 and all(len(text) == 200 and "the matched line" not in text for text in texts)
+
+
+def test_the_result_does_not_record_the_pins():
+    assert not {"snapshot_sha256", "interpreter_sha256"} & set(bg.COMPARE_RESULT_KEYS)
+    assert not [key for key in bg.COMPARE_RESULT_KEYS if "snapshot" in key or "pin" in key]
+
+
+@posix_only
+def test_a_result_file_can_exist_on_exit_2(tmp_path, monkeypatch, capsys):
+    c = _bench_case(tmp_path, monkeypatch)
+    _stub_both(c, HALVED)
+    _seamed_compare(c)
+
+    def refuse(*_args):  # the CLI's validation of the in-memory result, which runs after `compare` has written the file
+        raise ValueError("refused")
+    monkeypatch.setattr(bg, "format_result_line", refuse)
+    out = c.out()
+    code, stdout, _stderr = _run_main(capsys, _cli_compare_args(c, _gate_file(c), out, "--allow-writable-interpreter"))
+    assert code == 2 and stdout == "" and Path(out).is_file()
+    assert parse_compare_outcome(code, stdout, Path(out).read_bytes()) == 2

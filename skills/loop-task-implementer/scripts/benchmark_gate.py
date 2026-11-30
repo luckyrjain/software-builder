@@ -20,7 +20,8 @@ the measurement harness and the trace (``measure_paired``, ``trace_paired``); ``
 ``Side``, result assembly and writing, steps 1 to 13); the CLI.
 
 Calling order. The Orchestrator provisions HEAD FIRST (spec 2.5): for each side it creates the venv, runs ``snapshot-venv`` (which prints
-``snapshot_sha256`` and ``interpreter_sha256``) BEFORE that side's install, then installs; it creates the base export and venv only after the
+``snapshot_sha256`` and ``interpreter_sha256``; the Orchestrator itself holds these pins and never takes them from the Reviewer or from a file the
+provisioning step can write) BEFORE that side's install, then installs; it creates the base export and venv only after the
 head install has finished. Each export comes from ``export_tree`` (the dispatch root's marker pid defaults to the exporting process, so pass
 ``--owner-pid`` when ``cleanup`` will run from another process). It then calls ``compare`` once per fresh pair of exports; a second call on the SAME exports only for the
 ``COMPARE_RETRYABLE_AUTOMATIC`` triple and, after a human sets the flag, the ``COMPARE_RETRYABLE_WITH_HUMAN_FLAG`` triple (see "Reading the
@@ -67,7 +68,10 @@ measured result with one of these re-measure reasons: ``NOISY``, ``INCONSISTENT`
 (``COMPARE_REMEASURABLE_REASONS``). The allowance is one per task and is spent by an
 ``attempt=2`` measurement or by any ``HOST_BUSY_END`` result, whatever its ``attempt`` (``HOST_BUSY_END`` is not retried; it follows a full run, so the
 parent counts it as the one re-measure); after either there is no further re-measure. A second run after a measured result for the same head and base IS
-the re-measure and carries ``attempt=2``. The busy-start retries of (a), and a dispatch for a new head or merge-base, are not charged for being
+the re-measure and carries ``attempt=2``. A measured result is one where the timed rounds completed and were evaluated (``evaluate_paired_samples`` ran and
+its verdict, or ``INVALID_INPUT``, is the result), or a ``HOST_BUSY_END``. ``TRACE_UNAVAILABLE`` (no timed run) and any other ending before the evaluation
+(even after all the timed rounds: ``WORKLOAD_TOO_SHORT``, a step-12 finding, a pending ``TRACE_MISMATCH``) are not: a fresh-export run after one is not the
+re-measure. The busy-start retries of (a), and a dispatch for a new head or merge-base, are not charged for being
 dispatches; if such a dispatch itself ends ``HOST_BUSY_END``, it spends the allowance. (c) ``compare`` validates
 ``attempt`` as 1 or 2 and nothing more: the cap on the number of calls is enforced by C4e, not here. (d) The acceptance screen shows the count of ``compare`` results.
 Option abbreviations are refused (``allow_abbrev=False``: ``--allow-writable-i`` is a usage error, exit 2, not the human flag). Retry on the same
@@ -4796,8 +4800,8 @@ def measure_paired(base_root: str, head_root: str, base_bin: str, head_bin: str,
     """Run ``warmup`` untimed rounds, then ``repeats`` timed rounds; every round runs both sides once, base first in warmup and in the
     order ``run_order`` gives afterwards. Returns ``{"order", "base_ns", "head_ns", "digest", "argv"}``: ``base_ns[i]`` and ``head_ns[i]``
     are the wall nanoseconds of timed round ``i`` (positive ints, ready for ``evaluate_paired_samples``), ``digest`` the one digest every
-    run of both sides printed, ``argv`` the ``{"base": ..., "head": ...}`` command lines (so a human can rerun them; with the default
-    builder the ini is ``ini_path`` when given, else a temporary file that is gone when this returns).
+    run of both sides printed, ``argv`` the ``{"base": ..., "head": ...}`` command lines of the FIRST run of each side (a record, not a rerun
+    command: with the default builder the ini is ``ini_path`` when given, else a temporary file that is gone when this returns).
 
     Raises ``BenchmarkGateError`` with a ``MEASURE_REFUSAL_CODES`` code, or ``MEASURE_ARGS_INVALID`` (a caller error) or ``MEASURE_FAILED`` (a harness fault: no disk space, no thread; not the Builder's). The exception
     carries (always, ``None`` when not applicable) ``side`` (``"base"``, ``"head"`` or ``None``), ``phase`` (``"warmup"``, ``"timed"`` or ``None``) and, for a failure after
@@ -5104,7 +5108,9 @@ def run_benchmark_once(root: str, bin_dir: str, target: str, *, timeout_seconds:
     ``measure_paired`` (own scratch and ini, removed afterwards). Returns ``{"digest", "argv"}``; the digest is what the child printed and
     is NOT evidence. Nothing in ``root`` is sealed, hashed or written by this function.
     The caller's ``PYTHONPATH`` is IGNORED (``side_env`` builds the whole child environment): a base-isolated run needs a base export with its own venv
-    and install; ``PYTHONPATH=<base>/src`` has no effect. Raises ``BenchmarkGateError``: ``MEASURE_ARGS_INVALID``,
+    and install, and, for a ``BUILDER_AUTHORED`` benchmark (not in a base export), a copy of the benchmark file in that export at the same
+    repo-relative path (the target must be a regular non-symlink file under ``root``; never pass that export to ``compare``);
+    ``PYTHONPATH=<base>/src`` has no effect. Raises ``BenchmarkGateError``: ``MEASURE_ARGS_INVALID``,
     ``UNSUPPORTED_PLATFORM``, ``<SIDE>_NONZERO_EXIT`` (also a spawn failure), ``<SIDE>_TIMEOUT``, ``OUTPUT_TOO_LARGE``, ``DIGEST_MISSING``
     (each with ``side`` set; ``kind`` is the ``_execute`` kind, ``None`` for ``DIGEST_MISSING``) or ``MEASURE_FAILED`` (a harness fault)."""
     if os.name != "posix":
