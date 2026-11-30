@@ -1113,7 +1113,12 @@ def test_startup_probe_catches_a_redirected_home(tmp_path):
     # with its own os.py: only what CPython actually loads can tell.
     decoy = tmp_path / "decoy"
     (decoy / "bin").mkdir(parents=True)
-    (decoy / "bin" / real_python.name).symlink_to(real_python)
+    # `interpreter_pin` looks in `home` for the name of the venv python's FIRST symlink hop, which on a Linux venv (`python3`) is not the real
+    # binary's name (`python3.12`): the decoy needs that name, or the static check rejects it and the start-up probe never runs
+    python = root / "bin" / "python"
+    first_hop = os.path.basename(os.readlink(python)) if os.path.islink(python) else "python"
+    for name in {first_hop, real_python.name}:
+        (decoy / "bin" / name).symlink_to(real_python)
     (decoy / "lib" / real_python.name).mkdir(parents=True)
     for entry in real_stdlib.iterdir():
         if entry.name not in ("os.py", "site-packages"):
@@ -4923,9 +4928,57 @@ def _real_compare(tmp_path: Path, monkeypatch, mode: str):
     return c, result, seen
 
 
-def _assert_real_improved_non_timing(c, result, seen):
+_REPORT_MAX_FILES = 30
+
+
+def _newer_stdlib_files(bin_dir, since):
+    """At most ``_REPORT_MAX_FILES`` files under the stdlib behind ``bin_dir`` (``site-packages`` left out, as the pin does) modified after
+    ``since``: whether something wrote into the shared interpreter prefix during the test (bytecode, for instance)."""
+    prefix = os.path.dirname(os.path.dirname(os.path.realpath(os.path.join(bin_dir, "python"))))
+    xy = "python%d.%d" % sys.version_info[:2]  # the real rows' venvs are made from this interpreter
+    found = []
+    for lib in ("lib", "lib64"):
+        for directory, subdirs, names in os.walk(os.path.join(prefix, lib, xy)):
+            subdirs[:] = sorted(d for d in subdirs if d != "site-packages")
+            for name in sorted(names):
+                path = os.path.join(directory, name)
+                try:
+                    newer = os.lstat(path).st_mtime > since
+                except OSError:
+                    continue
+                if newer:
+                    found.append(path)
+                    if len(found) == _REPORT_MAX_FILES:
+                        return found + ["(list cut here)"]
+    return found
+
+
+def _verdict_report(c, result, started):
+    """The message of a real row's first verdict assertion: the whole verdict (pytest cuts a compared value short) and, for an
+    ``INTERPRETER_*`` detail, each side's pinned sha256 against a fresh one and the stdlib files modified since the test started. Call it only
+    as an assertion message, so that it is built only on failure. A part that cannot be computed is reported and does not hide the verdict."""
+    lines = ["real compare verdict:"]
+    lines += [f"  {key}: {result.get(key)!r}" for key in ("result", "reason", "detail", "stage", "interpreter_writable", "untrusted_text", "python")]
+    if str(result.get("detail")).startswith("INTERPRETER_"):
+        for label, side in (("base", c.base), ("head", c.head)):
+            lines.append(f"  {label} pin recorded on the Side: {side.interpreter_sha256}")
+            try:
+                pin = bg.interpreter_pin(side.bin_dir, outside=c.roots)
+                lines.append(f"  {label} pin computed now:           {pin.sha256} (writable={pin.writable}, real_python={pin.real_python})")
+            except Exception as exc:  # noqa: BLE001 - diagnostics only
+                lines.append(f"  {label} pin computed now: failed: {exc!r} {getattr(exc, 'detail', '')}")
+            try:
+                newer = _newer_stdlib_files(side.bin_dir, started)
+                lines.append(f"  {label} stdlib files modified since the test started: {len(newer) or 'none'}")
+                lines += [f"    {path}" for path in newer]
+            except Exception as exc:  # noqa: BLE001 - diagnostics only
+                lines.append(f"  {label} stdlib scan failed: {exc!r}")
+    return "\n".join(lines)
+
+
+def _assert_real_improved_non_timing(c, result, seen, started):
     # every property that does not depend on a measured duration
-    assert result["stage"] == "ran" and result["kind"] is None and result["benchmark_origin"] == "BUILDER_AUTHORED"
+    assert result["stage"] == "ran" and result["kind"] is None and result["benchmark_origin"] == "BUILDER_AUTHORED", _verdict_report(c, result, started)
     assert len(result["ratios"]) == 6 and result["n"] == 6
     fixture_writable = any(bg.interpreter_pin(side.bin, outside=c.roots).writable for side in c.world.sides.values())
     assert result["host_check"] == "checked" and result["interpreter_writable"] is fixture_writable and result["order_salt"] == "ab12"
@@ -4950,12 +5003,13 @@ def _assert_real_improved_non_timing(c, result, seen):
 def test_real_improved_overlay_origin(tmp_path, monkeypatch):
     # one `compare` per fixture, so a noisy host gets up to three whole fresh runs (every non-timing property is asserted on EVERY attempt) before
     # the timing assertion is given up as a skip
+    started = time.time()
     for attempt in range(3):
         tries = tmp_path / f"try{attempt}"
         tries.mkdir()
         c, result, seen = _real_compare(tries, monkeypatch, "new")
         noisy = result["result"] == "INCONCLUSIVE" and result["reason"] in ("NOISY", "INCONSISTENT", "BORDERLINE")  # the host, not the harness
-        _assert_real_improved_non_timing(c, result, seen)
+        _assert_real_improved_non_timing(c, result, seen, started)
         if not noisy:
             break
     else:
@@ -4972,8 +5026,9 @@ def test_real_improved_overlay_origin(tmp_path, monkeypatch):
 def test_real_not_improved_pre_existing_benchmark(tmp_path, monkeypatch):
     # identical code on both sides: the exact reason (BELOW_HALF_THRESHOLD, NOISY or BORDERLINE) depends on the machine's noise, so only what
     # can never happen is pinned here (not IMPROVED); the exact-reason rows are the stubbed ENDING_ROWS
+    started = time.time()
     c, result, seen = _real_compare(tmp_path, monkeypatch, "pre")
-    assert result["result"] in ("NOT_IMPROVED", "INCONCLUSIVE") and result["result"] != "IMPROVED"
+    assert result["result"] in ("NOT_IMPROVED", "INCONCLUSIVE") and result["result"] != "IMPROVED", _verdict_report(c, result, started)
     assert result["reason"] in ("BELOW_HALF_THRESHOLD", "BORDERLINE", "NOISY", "INCONSISTENT"), result["reason"]
     assert result["stage"] == "ran" and result["benchmark_origin"] == "PRE_EXISTING"
     assert len(result["ratios"]) == 6 and result["n"] == 6
