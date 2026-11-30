@@ -19,6 +19,7 @@ import re
 import select
 import shutil
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -2341,7 +2342,7 @@ def test_one_enoent_from_the_look_at_the_set_aside_file_does_not_send_a_marker_l
 @pytest.mark.parametrize("spared", [1, 0])
 @pytest.mark.parametrize("first, chances", [("interrupt, late entry", 2), ("late writer", 3)])
 @pytest.mark.parametrize("caller", ["claimer", "recoverer"])
-def test_only_interrupts_that_hit_every_remaining_put_back_leave_a_late_entry_without_its_marker(root, monkeypatch, caller, first, chances, spared):
+def test_interrupts_that_hit_every_remaining_put_back_leave_a_late_entry_without_its_marker(root, monkeypatch, caller, first, chances, spared):
     if caller == "recoverer":
         root.rename(root.with_name(f".gone-{root.name}-{'a' * 16}"))
     real, hits = os.rename, []
@@ -2436,10 +2437,10 @@ def hand_claim(root: Path, put_marker: bool) -> tuple[Path, tuple[int, int]]:
         held.mkdir()
     return held, (held.stat().st_dev, held.stat().st_ino)
 
-def put_back_by_hand(root: Path, held: Path, ident: tuple[int, int]) -> None:
+def put_back_by_hand(root: Path, held: Path, ident: tuple[int, int], aside: list | None = None) -> None:
     pfd, cfd = os.open(root.parent, os.O_RDONLY), os.open(held, os.O_RDONLY)
     try:
-        assert bg._put_back(pfd, held.name, root.name, ident, cfd, "CODE") == "CODE"
+        assert bg._put_back(pfd, held.name, root.name, ident, cfd, "CODE", aside) == "CODE"
     finally:
         os.close(cfd)
         os.close(pfd)
@@ -2516,11 +2517,253 @@ def test_a_marker_that_cannot_be_reached_is_missing(root, monkeypatch, number):
     assert bg.cleanup_root(root) == "MARKER_MISSING" and root.exists()
 
 
+# --- C4c review round 2: an empty claim whose marker cannot come back, and handlers that no test needed ---
+
+@pytest.mark.parametrize("spare", ["removed", "replaced"])
+def test_a_put_back_leaves_an_empty_claim_alone_when_what_it_set_aside_cannot_come_back(root, spare):
+    held, ident = hand_claim(root, put_marker=False)
+    name = f".marker-{root.name}-{'d' * 16}"
+    if spare == "replaced":
+        (root.parent / name).write_text("not ours")  # another object than the recorded identity
+    put_back_by_hand(root, held, ident, [(name, (0, 0))])
+    assert not root.exists() and held.is_dir() and not os.listdir(held)  # at the root name it would be stuck for good
+
+@pytest.mark.parametrize("spare", ["removed", "replaced"])
+@pytest.mark.parametrize("caller", ["claimer", "recoverer"])
+def test_an_empty_claim_that_lost_its_set_aside_file_and_met_a_failing_rmdir_is_removed_by_the_next_call(root, monkeypatch, caller, spare):
+    if caller == "recoverer":
+        root.rename(root.with_name(f".gone-{root.name}-{'a' * 16}"))
+
+    def tamper():
+        file = set_asides(root.parent)[0]
+        file.rename(file.with_name("kept-original"))
+        if spare == "replaced":
+            file.write_text("not ours")
+
+    with monkeypatch.context() as hook:
+        fired = fail_the_final_rmdir(hook, "rmdir fails", root.parent)  # EBUSY, once
+        aside_then(hook, tamper)
+        assert bg.cleanup_root(root) == "REMOVE_FAILED"
+    assert fired and not root.exists() and len(claimed(root.parent)) == 1 and not os.listdir(claimed(root.parent)[0])
+    assert bg.cleanup_root(root) == "REMOVED" and not claimed(root.parent)
+
+@pytest.mark.parametrize("late", [False, True])
+@pytest.mark.parametrize("when", ["before the look", "between the look and the rename"])
+def test_a_marker_that_vanishes_as_it_is_set_aside_lets_the_same_pass_go_on_to_the_rmdir(root, monkeypatch, when, late):
+    real_aside, real_rename, fired = bg._set_marker_aside, os.rename, []
+
+    def vanish():
+        held = claimed(root.parent)[0]
+        (held / bg._MARKER_NAME).unlink()
+        if late:
+            (held / "late.txt").write_text("late")
+        fired.append(1)
+
+    with monkeypatch.context() as hook:
+        if when == "before the look":
+            hook.setattr(bg, "_set_marker_aside", lambda *args: (None if fired else vanish(), real_aside(*args))[1])
+        else:
+            hook.setattr(os, "rename", lambda src, dst, **kw: (vanish() if src == bg._MARKER_NAME and not fired else None, real_rename(src, dst, **kw))[1])
+        result = bg.cleanup_root(root) if late else bg._cleanup(root)  # `_cleanup` is one pass: no `RETRY` is spent
+    assert fired and not claimed(root.parent) and not set_asides(root.parent)
+    if late:  # the `rmdir` says why; read as a vanished claim instead, the next look would answer `MARKER_MISSING`
+        assert result == "REMOVE_FAILED" and "not empty" in bg._failure and (root / "late.txt").is_file()
+    else:
+        assert result == "REMOVED" and not root.exists()
+
+@pytest.mark.parametrize("caller", ["claimer", "recoverer"])
+def test_a_failing_look_for_a_gone_claim_keeps_the_first_reason_and_the_scan_goes_on(root, monkeypatch, caller):
+    held = root.parent / f".gone-{root.name}-{'a' * 16}"
+    other = root.parent / f".gone-{root.name}-{'b' * 16}"  # sorts after `held`: the recovery scan reaches it second
+    if caller == "recoverer":
+        root.rename(held)
+        other.mkdir()
+        write_marker(other, root=root.name)
+    real_rmdir, real_stat, state = os.rmdir, os.stat, {}
+
+    def rmdir(path, *rest, **kw):
+        if "claim" not in state and str(path).startswith(".gone-"):
+            state["claim"] = path
+            raise OSError(errno.EBUSY, "the first failure")
+        return real_rmdir(path, *rest, **kw)
+
+    def look_fails(path, *rest, **kw):
+        if "claim" in state and "looked" not in state and path == state["claim"]:  # the first look after the failed `rmdir`
+            state["looked"] = True
+            raise OSError(errno.EIO, "the look failed")
+        return real_stat(path, *rest, **kw)
+
+    with monkeypatch.context() as hook:
+        hook.setattr(os, "rmdir", rmdir)
+        hook.setattr(os, "stat", look_fails)
+        assert bg.cleanup_root(root) == "REMOVE_FAILED"
+    assert state["looked"] and "the first failure" in bg._failure and "the look failed" not in bg._failure
+    assert not other.exists() and not claimed(root.parent) and (root / bg._MARKER_NAME).is_file()
+    assert bg.cleanup_root(root) == "REMOVED"
+
+def test_an_entry_that_vanishes_while_the_parent_is_checked_after_the_final_rmdir_leaves_no_set_aside_file(root, monkeypatch):
+    real_rmdir, real_listdir, removed, checked = os.rmdir, os.listdir, [], []
+    parent = (root.parent.stat().st_dev, root.parent.stat().st_ino)
+
+    def interrupted_after(path, *rest, **kw):
+        real_rmdir(path, *rest, **kw)
+        if str(path).startswith(".gone-"):
+            removed.append(1)
+            raise KeyboardInterrupt
+
+    def listdir(path="."):
+        names = real_listdir(path)
+        if removed and isinstance(path, int) and (os.fstat(path).st_dev, os.fstat(path).st_ino) == parent:
+            checked.append(1)
+            return ["gone-before-its-stat", *names]  # listed, then gone: every time the parent is checked
+        return names
+
+    with monkeypatch.context() as hook:
+        hook.setattr(os, "rmdir", interrupted_after)
+        hook.setattr(os, "listdir", listdir)
+        with pytest.raises(KeyboardInterrupt):
+            bg.cleanup_root(root)
+    assert checked and not set_asides(root.parent) and not claimed(root.parent) and not root.exists()
+    assert bg.cleanup_root(root) == "ABSENT"
+
+
+# --- C4c: the states that need a human, and the documented repair (`cleanup_root`, **Needs a human**) ---
+# A non-empty marker-less claim repaired by moving its set-aside file back, then `REMOVED`, is also covered above, for example by
+# `test_a_cleanup_killed_while_the_marker_is_set_aside_...[True]` and `test_an_enoent_from_the_move_back_rename_...[2]`.
+
+def hand_written_marker(root_name: str, pid: int, created: int) -> str:
+    """The text the docstring tells an operator to write, spelled out here rather than built from the module's constants."""
+    return f'{{"kind": "software-builder-bench-root", "version": 1, "pid": {pid}, "created": {created}, "root": "{root_name}"}}'
+
+def clear_marker_name(directory: Path) -> None:
+    """Remove what is at the marker's name: the entry itself, never what a link points to."""
+    entry = directory / bg._MARKER_NAME
+    if os.path.lexists(entry):
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry)
+        else:
+            entry.unlink()
+
+_AT_THE_MARKER_NAME = {  # what an operator finds at `.bench-root.json` -> the answer
+    "nothing": "MARKER_MISSING", "wrong content": "MARKER_INVALID", "a link to a file": "MARKER_MISSING", "a link to a directory": "MARKER_MISSING",
+    "an unreadable file": "MARKER_MISSING", "a fifo": "MARKER_INVALID", "a directory": "MARKER_INVALID", "a socket": "REMOVE_FAILED",
+}
+
+@pytest.mark.parametrize("what", _AT_THE_MARKER_NAME)
+@pytest.mark.parametrize("where", ["claim name", "root name"])
+def test_each_stuck_state_keeps_refusing_until_the_documented_repair_and_is_then_removed(tmp_path, monkeypatch, where, what):
+    if what == "an unreadable file" and IS_ROOT:
+        pytest.skip("root reads a mode-0 file")
+    outside = tmp_path / "outside"
+    outside_tree(outside, 0o755, 0o644)
+    before, root = look(outside), throwaway_root(outside)
+    directory = root if where == "root name" else root.with_name(f".gone-{root.name}-{'a' * 16}")
+    if directory != root:
+        root.rename(directory)
+    entry = directory / bg._MARKER_NAME
+    entry.unlink()
+    if what == "wrong content":
+        entry.write_text("{")
+    elif what.startswith("a link"):
+        entry.symlink_to(outside / "a.txt" if what == "a link to a file" else outside)
+    elif what == "an unreadable file":
+        entry.write_text(hand_written_marker(root.name, dead_pid(), 1))
+        entry.chmod(0)
+    elif what == "a fifo":
+        os.mkfifo(entry)
+    elif what == "a directory":
+        entry.mkdir()
+    elif what == "a socket":
+        with monkeypatch.context() as hook:
+            hook.chdir(directory)  # a socket path has a short length limit
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.bind(bg._MARKER_NAME)
+    for _ in range(2):  # it stays stuck
+        assert bg.cleanup_root(root) == _AT_THE_MARKER_NAME[what]
+    if what == "a socket":
+        directory = root  # with a real lock, an `OSError` from reading the marker puts even a recovered claim back at the root name
+    assert directory.is_dir() and claimed(root.parent) == ([] if directory == root else [directory])
+    clear_marker_name(directory)
+    (directory / bg._MARKER_NAME).write_text(hand_written_marker(root.name, dead_pid(), int(time.time())))
+    assert bg.cleanup_root(root) == "REMOVED" and bg.cleanup_root(root) == "ABSENT"
+    assert not directory.exists() and look(outside) == before
+
+def test_an_empty_markerless_directory_is_stuck_at_the_root_name_but_not_under_a_claim_name(root):
+    held, _ = hand_claim(root, put_marker=False)
+    assert bg.cleanup_root(root) == "REMOVED" and not held.exists()
+    root.mkdir()
+    assert bg.cleanup_root(root) == "MARKER_MISSING" and bg.cleanup_root(root) == "MARKER_MISSING" and root.is_dir()
+    (root / bg._MARKER_NAME).write_text(hand_written_marker(root.name, dead_pid(), int(time.time())))
+    assert bg.cleanup_root(root) == "REMOVED" and bg.cleanup_root(root) == "ABSENT"
+
+def test_of_several_set_aside_files_a_valid_one_for_this_root_with_a_dead_owner_repairs_it(root):
+    held, _ = hand_claim(root, put_marker=False)
+    (held / "x").write_text("x")
+    older = root.parent / f".marker-{root.name}-{'a' * 16}"
+    newest = root.parent / f".marker-{root.name}-{'b' * 16}"
+    longer = root.parent / f".marker-{root.name}-extra-{'c' * 16}"  # another root's: `.marker-<root>-*` matches it too
+    older.write_text(hand_written_marker(root.name, dead_pid(), 1))
+    newest.write_text(hand_written_marker(root.name, os.getpid(), 2))
+    longer.write_text(hand_written_marker(root.name + "-extra", dead_pid(), 3))
+    assert longer in root.parent.glob(f".marker-{root.name}-*") and bg.cleanup_root(root) == "MARKER_MISSING"  # none is read from the parent
+    longer.rename(held / bg._MARKER_NAME)
+    assert bg.cleanup_root(root) == "MARKER_INVALID" and (held / "x").is_file()
+    clear_marker_name(held)
+    newest.rename(held / bg._MARKER_NAME)
+    assert bg.cleanup_root(root) == "OWNER_ALIVE" and (root / "x").is_file()  # the latest owner on record is checked
+    clear_marker_name(root)
+    older.rename(root / bg._MARKER_NAME)  # accepted although it need not be this directory's: any valid one with a dead owner
+    assert bg.cleanup_root(root) == "REMOVED" and bg.cleanup_root(root) == "ABSENT"
+
+def test_a_stuck_claim_waits_while_the_root_name_is_taken_so_the_operator_calls_until_absent(root):
+    held = root.parent / f".gone-{root.name}-{'a' * 16}"
+    shutil.copytree(root, held, symlinks=True)
+    for directory in (held, root):
+        (directory / bg._MARKER_NAME).unlink()
+    assert bg.cleanup_root(root) == "MARKER_MISSING"
+    for directory in (held, root):
+        (directory / bg._MARKER_NAME).write_text(hand_written_marker(root.name, dead_pid(), int(time.time())))
+    assert bg.cleanup_root(root) == "REMOVED" and held.is_dir()  # the root name first; the claim was not looked at
+    assert bg.cleanup_root(root) == "REMOVED" and not held.exists()
+    assert bg.cleanup_root(root) == "ABSENT"
+
+def test_without_flock_a_holder_killed_with_the_marker_aside_after_the_claim_went_to_the_root_name_needs_a_human(root, monkeypatch):
+    original = (root / bg._MARKER_NAME).read_bytes()
+    holder_code = (  # a second cleaner, a real process: it recovers the claim, sets the marker aside and is killed right there
+        "import importlib.util, os, signal, sys, tempfile\n"
+        "spec = importlib.util.spec_from_file_location('bg', sys.argv[1]); bg = importlib.util.module_from_spec(spec); spec.loader.exec_module(bg)\n"
+        "tempfile.tempdir = sys.argv[3]\nbg._lock = lambda fd: None\nreal = bg._set_marker_aside\n"
+        "bg._set_marker_aside = lambda *args: (real(*args), os.kill(os.getpid(), signal.SIGKILL))\n"
+        "print(bg.cleanup_root(sys.argv[2]), flush=True)\n")
+    args = [str(_SCRIPTS / "benchmark_gate.py"), str(root), tempfile.tempdir]
+    real_aside, holder = bg._set_marker_aside, []
+
+    def the_other_cleaner_takes_the_marker_then_a_late_entry_arrives(*call):
+        holder.append(subprocess.run([sys.executable, "-c", holder_code, *args], capture_output=True, text=True, timeout=60))
+        (claimed(root.parent)[0] / "late.txt").write_text("late")
+        return real_aside(*call)  # this claimer finds no marker, its `rmdir` says not empty, and it puts the claim back
+
+    with monkeypatch.context() as hook:
+        hook.setattr(bg, "_lock", lambda fd: None)
+        hook.setattr(bg, "_set_marker_aside", the_other_cleaner_takes_the_marker_then_a_late_entry_arrives)
+        assert bg.cleanup_root(root) == "REMOVE_FAILED"
+    assert len(holder) == 1 and holder[0].returncode == -signal.SIGKILL and not holder[0].stdout, holder[0].stderr
+    spare, = set_asides(root.parent)
+    assert (root / "late.txt").is_file() and not (root / bg._MARKER_NAME).exists() and not claimed(root.parent)
+    assert bg.cleanup_root(root) == "MARKER_MISSING" and spare.read_bytes() == original
+    spare.rename(root / bg._MARKER_NAME)  # the documented repair
+    assert bg.cleanup_root(root) == "REMOVED" and bg.cleanup_root(root) == "ABSENT" and not set_asides(root.parent)
+
+
 # --- C4c: the help text a caller reads ---
 
 def test_cleanup_help_shows_the_exit_codes_and_the_retry_rule(capsys):
     assert bg.main(["cleanup", "--help"]) == 0
-    text = capsys.readouterr().out
-    for line in ("exit 0: REMOVED or ABSENT", "exit 1: refused (the code is on stdout), or interrupted (no code on stdout)", "exit 2: usage error",
-                 "Retry later after exit 1 with either of:", "REMOVE_FAILED, and on stderr: claimed root is locked by another process", "no code on stdout"):
-        assert line in text, line
+    assert (  # one block: a substring such as "no code on stdout" also occurs in another line, which would hide a deletion
+        "exit 0: REMOVED or ABSENT\n"
+        "exit 1: refused (the code is on stdout), or interrupted (no code on stdout)\n"
+        "exit 2: usage error\n\n"
+        "Retry later after exit 1 with either of:\n"
+        "  REMOVE_FAILED, and on stderr: claimed root is locked by another process\n"
+        "  no code on stdout\n"
+    ) in capsys.readouterr().out
