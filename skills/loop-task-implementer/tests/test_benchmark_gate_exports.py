@@ -2020,6 +2020,8 @@ def fail_the_final_rmdir(hook, first: str, parent: Path) -> list:
             if first == "rmdir fails":
                 raise OSError(errno.EBUSY, "injected")
             (claimed(parent)[0] / "late.txt").write_text("late")  # "late writer": the real `rmdir` now says ENOTEMPTY
+            if first == "interrupt, late entry":
+                raise KeyboardInterrupt
         return real(path, *rest, **kw)
 
     hook.setattr(os, "rmdir", rmdir)
@@ -2057,8 +2059,8 @@ def test_putting_the_marker_back_needs_no_new_file_data(root, monkeypatch, first
     assert put_back == original and not set_asides(bg.fixed_parent())
 
 @pytest.mark.parametrize("caller", ["claimer", "recoverer"])
-@pytest.mark.parametrize("second", [OSError, KeyboardInterrupt])
-@pytest.mark.parametrize("first", ["rmdir fails", "interrupt", "late writer"])
+@pytest.mark.parametrize("second", [OSError, FileNotFoundError, KeyboardInterrupt])
+@pytest.mark.parametrize("first", ["rmdir fails", "interrupt", "late writer", "interrupt, late entry"])
 def test_a_failing_rmdir_and_then_any_one_failing_step_leave_a_root_the_next_cleanup_removes(tmp_path, monkeypatch, first, second, caller):
     outside = tmp_path / "outside"
     outside_tree(outside, 0o755, 0o644)
@@ -2088,10 +2090,11 @@ def test_a_failing_rmdir_and_then_any_one_failing_step_leave_a_root_the_next_cle
             assert bg.cleanup_root(victim) == "REMOVED"
             break  # past the last call
         injected += 1
-        assert result in ("REMOVE_FAILED", "interrupted"), (at, result)
-        assert bg.cleanup_root(victim) == "REMOVED", at  # the causes are gone
+        if not (second is FileNotFoundError and result == "REMOVED"):  # an ENOENT can read as "vanished": the call looks again and finishes
+            assert result in ("REMOVE_FAILED", "interrupted"), (at, result)
+            assert bg.cleanup_root(victim) == "REMOVED", at  # the causes are gone
         assert not victim.exists() and not claimed(victim.parent) and look(outside) == before, at
-        if second is OSError:
+        if second is not KeyboardInterrupt:
             assert not set_asides(victim.parent), at
     assert injected >= 3  # the sweep really did reach the steps after the first fault
 
@@ -2173,7 +2176,8 @@ def test_moving_the_marker_back_never_renames_over_a_file_that_took_its_name(roo
     aside_then(monkeypatch, lambda: (claimed(root.parent)[0] / bg._MARKER_NAME).write_text("planted"))
     assert bg.cleanup_root(root) == "REMOVE_FAILED"
     assert (root / bg._MARKER_NAME).read_text() == "planted"  # ENOTEMPTY, and the newcomer stays
-    assert [p.read_bytes() for p in set_asides(root.parent)] == [original]
+    assert not claimed(root.parent) and [p.read_bytes() for p in set_asides(root.parent)] == [original]
+    assert bg.cleanup_root(root) == "MARKER_INVALID" and root.is_dir()  # needs a human: the tree is at the root name
 
 def test_something_else_put_at_the_set_aside_name_is_neither_moved_nor_deleted(root, monkeypatch):
     def replace():
@@ -2185,32 +2189,209 @@ def test_something_else_put_at_the_set_aside_name_is_neither_moved_nor_deleted(r
     assert bg.cleanup_root(root) == "REMOVED"  # the rmdir succeeds, and the unlink finds another file at the name
     assert [p.read_text() for p in set_asides(root.parent)] == ["not ours"]
 
-def test_something_else_at_the_set_aside_name_is_not_moved_back_either(root, monkeypatch):
-    def replace():
+@pytest.mark.parametrize("how", ["another file takes the name", "the file vanishes"])
+def test_with_nothing_to_move_back_a_non_empty_claim_goes_to_the_root_name_and_needs_a_human(root, monkeypatch, how):
+    def tamper():
         spare = set_asides(root.parent)[0]
         spare.rename(spare.with_name("kept-original"))
-        spare.write_text("not ours")
+        if how == "another file takes the name":
+            spare.write_text("not ours")
         (claimed(root.parent)[0] / "late.txt").write_text("late")
 
-    aside_then(monkeypatch, replace)
+    aside_then(monkeypatch, tamper)
     assert bg.cleanup_root(root) == "REMOVE_FAILED"
-    assert [p.read_text() for p in set_asides(root.parent)] == ["not ours"]
-    assert not any((d / bg._MARKER_NAME).exists() for d in [root, *claimed(root.parent)] if d.is_dir())
+    assert [p.read_text() for p in set_asides(root.parent)] == (["not ours"] if how == "another file takes the name" else [])  # never moved
+    assert (root / "late.txt").is_file() and not (root / bg._MARKER_NAME).exists() and not claimed(root.parent)  # at the ROOT name
+    assert bg.cleanup_root(root) == "MARKER_MISSING" and root.is_dir()
 
-def test_a_marker_that_became_a_directory_is_not_moved_out_of_the_claim(root, monkeypatch):
-    real = bg._remove_contents
+@pytest.mark.parametrize("kind, next_code", [("symlink", "MARKER_MISSING"), ("fifo", "MARKER_INVALID"), ("directory", "MARKER_INVALID")])
+def test_a_marker_that_stopped_being_a_regular_file_is_not_moved_out_and_needs_a_human(root, tmp_path, monkeypatch, kind, next_code):
+    real, outside = bg._remove_contents, tmp_path / "outside-marker"
+    outside.write_text("keep")
 
     def swapped(cfd):
         result = real(cfd)
         marker = claimed(root.parent)[0] / bg._MARKER_NAME
         marker.unlink()
-        marker.mkdir()
-        (marker / "inside").write_text("x")
+        if kind == "symlink":
+            marker.symlink_to(outside)
+        elif kind == "fifo":
+            os.mkfifo(marker)
+        else:
+            marker.mkdir()
+            (marker / "inside").write_text("x")
         return result
 
-    monkeypatch.setattr(bg, "_remove_contents", swapped)
-    assert bg.cleanup_root(root) == "REMOVE_FAILED" and (root / bg._MARKER_NAME / "inside").read_text() == "x"
-    assert not set_asides(root.parent)
+    with monkeypatch.context() as hook:
+        hook.setattr(bg, "_remove_contents", swapped)
+        assert bg.cleanup_root(root) == "REMOVE_FAILED"
+    mode = os.lstat(root / bg._MARKER_NAME).st_mode  # still at the marker's name, in the tree put back at the root name
+    assert {"symlink": stat.S_ISLNK, "fifo": stat.S_ISFIFO, "directory": stat.S_ISDIR}[kind](mode)
+    assert not set_asides(root.parent) and not claimed(root.parent) and outside.read_text() == "keep"
+    assert bg.cleanup_root(root) == next_code and root.is_dir()
+
+
+# --- C4c review round 1 ---
+
+@pytest.mark.parametrize("step", ["set aside", "rmdir"])
+@pytest.mark.parametrize("caller", ["claimer", "recoverer"])
+@pytest.mark.parametrize("removed", [True, False])
+def test_without_flock_a_step_that_fails_is_a_failure_only_while_the_claim_is_still_there(root, monkeypatch, step, caller, removed):
+    """Darwin can answer EINVAL, not ENOENT, to a rename that races another cleaner's `rmdir` of the source directory."""
+    if caller == "recoverer":
+        root.rename(root.with_name(f".gone-{root.name}-{'a' * 16}"))
+    real_rename, real_rmdir, fired = os.rename, os.rmdir, []
+
+    def another_cleaner_finishes_then_einval(claim):
+        fired.append(1)
+        if removed:
+            for entry in claim.iterdir():
+                entry.unlink()
+            real_rmdir(claim)
+        raise OSError(errno.EINVAL, "injected")
+
+    def rename(src, dst, **kw):
+        if step == "set aside" and src == bg._MARKER_NAME and not fired:
+            another_cleaner_finishes_then_einval(claimed(root.parent)[0])
+        return real_rename(src, dst, **kw)
+
+    def rmdir(path, *rest, **kw):
+        if step == "rmdir" and str(path).startswith(".gone-") and not fired:
+            another_cleaner_finishes_then_einval(claimed(root.parent)[0])
+        return real_rmdir(path, *rest, **kw)
+
+    with monkeypatch.context() as hook:
+        hook.setattr(bg, "_lock", lambda fd: None)
+        hook.setattr(os, "rename", rename)
+        hook.setattr(os, "rmdir", rmdir)
+        result = bg.cleanup_root(root)
+    assert fired
+    if removed:
+        assert result in ("REMOVED", "ABSENT"), result
+    else:
+        assert result == "REMOVE_FAILED"
+        assert bg.cleanup_root(root) == "REMOVED"
+    assert not root.exists() and not claimed(root.parent)
+
+def test_without_flock_a_recoverer_whose_claim_went_back_to_the_root_name_gives_it_the_marker_and_looks_again(root, monkeypatch):
+    held = root.parent / f".gone-{root.name}-{'a' * 16}"
+    root.rename(held)
+
+    def claimer_puts_back_with_a_late_entry():  # the claim's own cleaner, whose rmdir met a late writer
+        (held / "late.txt").write_text("late")
+        held.rename(root)
+
+    monkeypatch.setattr(bg, "_lock", lambda fd: None)
+    aside_then(monkeypatch, claimer_puts_back_with_a_late_entry)
+    assert bg.cleanup_root(root) in ("REMOVED", "ABSENT")
+    assert not root.exists() and not claimed(root.parent) and not set_asides(root.parent)
+
+def test_a_claim_swapped_after_the_marker_was_set_aside_is_root_changed_and_leaves_no_set_aside_file(root, monkeypatch):
+    def swap():
+        held = claimed(root.parent)[0]
+        held.rename(held.with_name(held.name + ".aside"))
+        held.mkdir()
+
+    aside_then(monkeypatch, swap)
+    assert bg.cleanup_root(root) == "ROOT_CHANGED" and not set_asides(root.parent)
+    away = next(p for p in root.parent.iterdir() if p.name.endswith(".aside"))
+    assert away.is_dir() and not os.listdir(away)  # the marker's file is gone although this directory still exists
+
+@pytest.mark.parametrize("failures", [1, 2])
+def test_an_enoent_from_the_move_back_rename_while_the_directory_exists_never_costs_the_marker(root, monkeypatch, failures):
+    original, real, hits = (root / bg._MARKER_NAME).read_bytes(), os.rename, []
+
+    def spurious(src, dst, **kw):
+        if dst == bg._MARKER_NAME and len(hits) < failures:
+            hits.append(1)
+            raise FileNotFoundError(errno.ENOENT, "injected")
+        return real(src, dst, **kw)
+
+    with monkeypatch.context() as hook:
+        fail_the_final_rmdir(hook, "late writer", root.parent)
+        hook.setattr(os, "rename", spurious)
+        assert bg.cleanup_root(root) == "REMOVE_FAILED"
+    assert len(hits) == failures
+    if failures == 1:  # the second attempt moves it back
+        assert (root / bg._MARKER_NAME).read_bytes() == original and not set_asides(root.parent)
+        assert bg.cleanup_root(root) == "REMOVED"
+    else:  # both attempts failed: nothing is renamed, and the only copy of the marker survives
+        held, spare = claimed(root.parent)[0], set_asides(root.parent)[0]
+        assert spare.read_bytes() == original and (held / "late.txt").is_file() and not root.exists()
+        assert bg.cleanup_root(root) == "MARKER_MISSING" and spare.exists()
+        spare.rename(held / bg._MARKER_NAME)  # the documented repair
+        assert bg.cleanup_root(root) == "REMOVED"
+
+def test_one_enoent_from_the_look_at_the_set_aside_file_does_not_send_a_marker_less_tree_to_the_root_name(root, monkeypatch):
+    real, hits = os.stat, []
+
+    def spurious(path, *rest, **kw):
+        if str(path).startswith(".marker-") and armed and not hits:
+            hits.append(1)
+            raise FileNotFoundError(errno.ENOENT, "injected")
+        return real(path, *rest, **kw)
+
+    with monkeypatch.context() as hook:
+        armed = fail_the_final_rmdir(hook, "late writer", root.parent)
+        hook.setattr(os, "stat", spurious)
+        assert bg.cleanup_root(root) == "REMOVE_FAILED"
+    assert hits and (root / bg._MARKER_NAME).is_file() and not set_asides(root.parent)
+    assert bg.cleanup_root(root) == "REMOVED"
+
+@pytest.mark.parametrize("spared", [1, 0])
+@pytest.mark.parametrize("first, chances", [("interrupt, late entry", 2), ("late writer", 3)])
+@pytest.mark.parametrize("caller", ["claimer", "recoverer"])
+def test_only_interrupts_that_hit_every_remaining_put_back_leave_a_late_entry_without_its_marker(root, monkeypatch, caller, first, chances, spared):
+    if caller == "recoverer":
+        root.rename(root.with_name(f".gone-{root.name}-{'a' * 16}"))
+    real, hits = os.rename, []
+
+    def interrupted(src, dst, **kw):
+        if dst == bg._MARKER_NAME and len(hits) < chances - spared:
+            hits.append(1)
+            raise KeyboardInterrupt
+        return real(src, dst, **kw)
+
+    with monkeypatch.context() as hook:
+        fail_the_final_rmdir(hook, first, root.parent)
+        hook.setattr(os, "rename", interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            bg.cleanup_root(root)
+    assert len(hits) == chances - spared
+    if spared:  # one restore chance was left
+        assert not set_asides(root.parent) and bg.cleanup_root(root) == "REMOVED"
+    else:
+        held = claimed(root.parent)[0]
+        assert (held / "late.txt").is_file() and len(set_asides(root.parent)) == 1 and not root.exists()
+        assert bg.cleanup_root(root) == "MARKER_MISSING"
+
+def test_a_late_entry_met_while_a_later_call_removes_an_empty_leftover_sends_it_to_the_root_name(root, monkeypatch):
+    held, _ = hand_claim(root, put_marker=False)
+    with monkeypatch.context() as hook:
+        fail_the_final_rmdir(hook, "late writer", root.parent)
+        assert bg.cleanup_root(root) == "REMOVE_FAILED"
+    assert (root / "late.txt").is_file() and not (root / bg._MARKER_NAME).exists() and not held.exists()
+    assert bg.cleanup_root(root) == "MARKER_MISSING"
+
+def test_one_call_can_leave_one_set_aside_file_for_each_claim_it_handles(root, monkeypatch):
+    shutil.rmtree(root)
+    for tail in "abc":
+        held = root.parent / f".gone-{root.name}-{tail * 16}"
+        held.mkdir()
+        write_marker(held, root=root.name)
+    real = os.rename
+
+    def never_back(src, dst, **kw):
+        if dst == bg._MARKER_NAME:
+            raise OSError(errno.EIO, "injected")
+        return real(src, dst, **kw)
+
+    with monkeypatch.context() as hook:
+        hook.setattr(os, "rmdir", lambda path, *a, **k: (_ for _ in ()).throw(OSError(errno.EBUSY, "injected")))
+        hook.setattr(os, "rename", never_back)
+        assert bg.cleanup_root(root) == "REMOVE_FAILED"
+    assert len(set_asides(root.parent)) == 3
+    assert bg.cleanup_root(root) == "REMOVED" and not claimed(root.parent) and len(set_asides(root.parent)) == 3  # empty claims finish; the files stay
 
 def test_a_second_interrupt_during_the_restore_still_leaves_the_tree_at_its_root_name(root, monkeypatch):
     real, hit = os.rename, []
