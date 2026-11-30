@@ -1373,7 +1373,7 @@ def _open_locked(pfd: int, name: str, want: tuple[int, int], vanished: str) -> t
 
 def _remove_contents(cfd: int) -> str:
     """Delete everything in the directory open as `cfd` EXCEPT its marker, relative to that descriptor only (never a path),
-    recording failures and carrying on. Returns "" or why something is left; the caller deletes the marker LAST, so a stubborn
+    recording failures and carrying on. Returns "" or why something is left; the caller takes the marker out LAST, so a stubborn
     entry leaves a directory that still carries its marker (a retry finds it)."""
     failures, first = 0, ""
 
@@ -1400,76 +1400,122 @@ def _remove_contents(cfd: int) -> str:
     return f"{failures} entries could not be removed (first: {first})" if failures else ""
 
 
-def _put_back(pfd: int, held: str, root: str, want: tuple[int, int], cfd: int, code: str | None, marker: dict | None = None) -> str | None:
-    """Best effort, for a caller that HOLDS THE LOCK on `cfd` (or made the claim itself where there is no `flock`): rename the claimed
-    `held` back to `root` if something is left in it (an empty one stays: nothing to retry), `cfd` is the claimed directory,
-    `held` still names it and `root` is free; a `marker` already deleted is written back first, so the retry finds it
-    (and an interrupt or a failing `rmdir` after that deletion loses nothing). Returns `code`."""
-    try:
-        if (os.fstat(cfd).st_dev, os.fstat(cfd).st_ino) != want:  # `cfd` is not the claimed directory: nothing here is ours to move
-            return code
-        if marker is not None or os.listdir(cfd):
-            if marker is not None and _MARKER_NAME not in os.listdir(cfd):
-                fd = os.open(_MARKER_NAME, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=cfd)
-                with os.fdopen(fd, "wb") as handle:
-                    os.fchmod(fd, 0o600)
-                    handle.write(json.dumps(marker, sort_keys=True).encode("ascii"))
-            if _id_at(pfd, held) == want:
+def _set_marker_aside(pfd: int, cfd: int, root: str, aside: list[tuple[str, tuple[int, int]]]) -> None:
+    """Move the marker out of the claimed directory `cfd` into its parent `pfd`, so that `cfd` can be removed and, if it cannot,
+    the SAME file can be moved back: no new file data, so a full disk cannot leave an empty or partial marker. The new name,
+    `.marker-<root>-<64 fresh random bits>`, is not a root, claim or `.new-` name, and nothing can be planted at it beforehand.
+    `aside` gets (name, identity) BEFORE the rename: an interrupt right after it must still find the file. Anything but a regular
+    file stays where it is (`OSError`); `FileNotFoundError`: the marker is already gone."""
+    st = os.stat(_MARKER_NAME, dir_fd=cfd, follow_symlinks=False)
+    if not stat.S_ISREG(st.st_mode):
+        raise _EntryChanged("the marker is no longer a regular file")
+    name = f".marker-{root}-{os.urandom(8).hex()}"
+    aside.append((name, (st.st_dev, st.st_ino)))
+    os.rename(_MARKER_NAME, name, src_dir_fd=cfd, dst_dir_fd=pfd)
+
+
+def _drop_aside(pfd: int, aside: list[tuple[str, tuple[int, int]]]) -> None:
+    """Best effort: unlink the file this call set aside, once nothing needs it, only while its name still holds that file. A failure
+    leaves a small file that nothing reads."""
+    for name, identity in aside:
+        try:
+            if _id_at(pfd, name) == identity:
+                os.unlink(name, dir_fd=pfd)
+        except OSError:
+            pass
+
+
+def _move_marker_back(pfd: int, cfd: int, aside: list[tuple[str, tuple[int, int]]]) -> None:
+    """Rename what `_set_marker_aside` moved back to the marker's name in `cfd`. Nothing happens if it never moved or is already
+    back; another object at the set-aside name is not moved, and a marker name that is taken is not renamed over. If the directory
+    `cfd` has itself been removed (an interrupt right after the `rmdir`), the file is dropped. Raises `OSError`."""
+    for name, identity in aside:
+        try:
+            if _id_at(pfd, name) != identity:
+                continue
+        except FileNotFoundError:
+            continue
+        try:
+            os.stat(_MARKER_NAME, dir_fd=cfd, follow_symlinks=False)
+        except FileNotFoundError:
+            try:
+                os.rename(name, _MARKER_NAME, src_dir_fd=pfd, dst_dir_fd=cfd)
+            except FileNotFoundError:  # the source was just seen, so it is the directory that is gone
+                _drop_aside(pfd, aside)
+
+
+def _put_back(pfd: int, held: str, root: str, want: tuple[int, int], cfd: int, code: str | None,
+              aside: list[tuple[str, tuple[int, int]]] | None = None, move: bool = True) -> str | None:
+    """Best effort, only if `cfd` is the claimed directory. First move back into it a marker this call set aside (`aside`). Then,
+    only if `move` (the caller HOLDS THE LOCK on `cfd`, or made the claim itself where there is no `flock`): rename the claimed
+    `held` back to `root` if something is left in it (an empty one stays under its claim name, where the next call removes it),
+    `held` still names it and `root` is free. All of it is tried twice: one transient failure of any step must not leave a
+    non-empty claim without its marker. If the marker cannot be moved back, nothing is renamed. Returns `code`."""
+    for _ in range(2):
+        try:
+            if (os.fstat(cfd).st_dev, os.fstat(cfd).st_ino) != want:  # `cfd` is not the claimed directory: nothing here is ours to move
+                break
+            _move_marker_back(pfd, cfd, aside or [])
+            if move and os.listdir(cfd) and _id_at(pfd, held) == want:
                 try:
                     os.stat(root, dir_fd=pfd, follow_symlinks=False)  # `root` taken: a rename would replace an empty directory
                 except FileNotFoundError:
                     os.rename(held, root, src_dir_fd=pfd, dst_dir_fd=pfd)
-    except OSError:
-        pass
+            break
+        except OSError:
+            pass
     return code
 
 
-def _finish(pfd: int, held: str, want: tuple[int, int], root: str, cfd: int, claimed_now: bool, real_lock: bool) -> str:
+def _finish(pfd: int, held: str, want: tuple[int, int], root: str, cfd: int, claimed_now: bool, real_lock: bool,
+            aside: list[tuple[str, tuple[int, int]]]) -> str:
     """Remove the directory `held` of `pfd` (identity `want`, marker naming `root`) through `cfd`, the descriptor the caller opened
-    and LOCKED (`_open_locked`; the caller closes it): the root this call just claimed, or an abandoned claim. The tree is put back
-    (on a refusal or any `BaseException`) only by a call that holds a real lock or made the claim itself; a recoverer without a real
-    lock (no `flock` here) leaves the claim alone. `RETRY`: the name vanished at the end (finished, or put back): look again."""
-    may_move, gone = claimed_now or real_lock, None  # `gone`: the marker, once it has been deleted
-
-    def back(code: str | None, marker: dict | None = None) -> str | None:
-        return _put_back(pfd, held, root, want, cfd, code, marker) if may_move else code
+    and LOCKED (`_open_locked`; the caller closes it): the root this call just claimed, or an abandoned claim. `aside` is empty on
+    entry and records the marker once it is set aside (`_set_marker_aside`). On a refusal or any `BaseException` that marker is
+    moved back, and the tree is put back only by a call that holds a real lock or made the claim itself; a recoverer without a real
+    lock (no `flock` here) leaves the claim under its name. `RETRY`: the name vanished at the end (finished, or put back): look
+    again."""
+    def back(code: str | None) -> str | None:
+        return _put_back(pfd, held, root, want, cfd, code, aside, claimed_now or real_lock)
 
     try:
         try:
-            marker = _read_marker("", dir_fd=cfd, expect=root)
-        except BenchmarkGateError as exc:  # an EMPTY directory without its marker has nothing left to protect
-            if exc.code != "MARKER_MISSING" or os.listdir(cfd):  # an unproven leftover stays where it is; a claimed root goes back
-                return back(exc.code) if claimed_now else exc.code
-        else:
-            if _pid_alive(marker["pid"]):  # re-pointed (`claim_root`) after the pre-claim check
-                return back("OWNER_ALIVE")
             try:
-                unseal_tree("", bounded=False, _at=(pfd, held, want))
-            except BenchmarkGateError:
-                pass  # best effort; the removal below decides
-            for _ in range(_REMOVE_PASSES):
-                why = _remove_contents(cfd)
-                if why or not set(os.listdir(cfd)) - {_MARKER_NAME}:
-                    break
+                marker = _read_marker("", dir_fd=cfd, expect=root)
+            except BenchmarkGateError as exc:  # an EMPTY directory without its marker has nothing left to protect
+                if exc.code != "MARKER_MISSING" or os.listdir(cfd):  # an unproven leftover stays where it is; a claimed root goes back
+                    return back(exc.code) if claimed_now else exc.code
             else:
-                why = "entries keep appearing in the claimed root"
-            if why:
-                return back(_failed(why))
-            gone = marker  # before the unlink: an interrupt right after it must still find the marker to restore
-            try:
-                os.unlink(_MARKER_NAME, dir_fd=cfd)
-            except FileNotFoundError:
-                gone = None
-        if _id_at(pfd, held) != want:  # swapped aside meanwhile: its contents are gone, but that name is not ours to remove
-            return "ROOT_CHANGED"
-        os.rmdir(held, dir_fd=pfd)
-        return "REMOVED"
-    except FileNotFoundError:  # the name vanished under us (finished or put back by someone else, without a lock to stop it): look again
-        return "RETRY"
-    except OSError as exc:
-        return back(_failed(str(exc)), gone)
-    except BaseException:
-        back(None, gone)
+                if _pid_alive(marker["pid"]):  # re-pointed (`claim_root`) after the pre-claim check
+                    return back("OWNER_ALIVE")
+                try:
+                    unseal_tree("", bounded=False, _at=(pfd, held, want))
+                except BenchmarkGateError:
+                    pass  # best effort; the removal below decides
+                for _ in range(_REMOVE_PASSES):
+                    why = _remove_contents(cfd)
+                    if why or not set(os.listdir(cfd)) - {_MARKER_NAME}:
+                        break
+                else:
+                    why = "entries keep appearing in the claimed root"
+                if why:
+                    return back(_failed(why))
+                try:
+                    _set_marker_aside(pfd, cfd, root, aside)
+                except FileNotFoundError:
+                    pass
+            if _id_at(pfd, held) != want:  # swapped aside meanwhile: its contents are gone, but that name is not ours to remove
+                _drop_aside(pfd, aside)
+                return "ROOT_CHANGED"
+            os.rmdir(held, dir_fd=pfd)
+            _drop_aside(pfd, aside)
+            return "REMOVED"
+        except FileNotFoundError:  # the name vanished under us (finished or put back by someone else, without a lock to stop it): look again
+            return back("RETRY")
+        except OSError as exc:
+            return back(_failed(str(exc)))
+    except BaseException:  # outside the handlers above, so an interrupt that lands inside one of THEIR put-backs gets another
+        back(None)
         raise
 
 
@@ -1503,7 +1549,7 @@ def _recover(root: str | os.PathLike) -> str:
                     code = real
                 else:
                     try:
-                        code = _finish(pfd, entry, (st.st_dev, st.st_ino), name, cfd, False, real)
+                        code = _finish(pfd, entry, (st.st_dev, st.st_ino), name, cfd, False, real, [])
                     finally:
                         os.close(cfd)
                 if code == "RETRY" or result == "RETRY":
@@ -1543,12 +1589,20 @@ def cleanup_root(root: str | os.PathLike) -> str:
     `.gone-<root>-<64 random bits>` name: of overlapping cleanups exactly one claims it, the rest find it gone and then wait for its lock (below). The
     claimed directory is the one descriptor opened (and locked) before the rename, checked against the validated identity, and its marker read again (a pid re-pointed meanwhile
     is `OWNER_ALIVE`); unseal (no export entry bound: a legal root holds two exports and venvs), removal (marker LAST) and the
-    final `rmdir` use that descriptor, never a path, so a same-user process that renames the claimed directory aside and plants
-    a symlink cannot steer a delete (the contents still go, the verdict is `ROOT_CHANGED`). Anything left: renamed back,
-    `REMOVE_FAILED`, and a retry finds the marker. `ROOT_CHANGED` only for a root that EXISTS with another identity. Never a name pattern.
+    final `rmdir` use that descriptor, never a path (the `rmdir`: the name under the parent's descriptor, its identity re-checked just
+    before), so a same-user process that renames the claimed directory aside and plants a symlink cannot steer a delete (the contents
+    still go, the verdict is `ROOT_CHANGED`). Anything left: renamed back, `REMOVE_FAILED`, and a retry finds the marker.
+    `ROOT_CHANGED` only for a root that EXISTS with another identity. Never a name pattern.
+
+    **The last step.** The marker is not deleted while its directory still exists. It is renamed into the fixed parent as
+    `.marker-<root>-<64 random bits>` (`_set_marker_aside`), then the empty directory is removed, then that file is unlinked. Putting
+    the marker back is a rename of the SAME file (`_move_marker_back`): it needs no new file data, so it cannot leave an empty or
+    partial marker. `_put_back` tries twice, so after a failing `rmdir` (or an interrupt there) one more failing step still ends in a
+    state the next call finishes; so does a restore that keeps failing on an EMPTY claim (the next call removes it).
 
     SIGINT, SIGTERM and SIGHUP (the CLI makes them `KeyboardInterrupt`, SIGINT even when it was inherited as ignored: on purpose) put the
-    tree back, marker included even when the interrupt lands after the marker was deleted: the next call is `REMOVED`. The
+    tree back, marker included even when the interrupt lands after the marker left it: the next call is `REMOVED` (`ABSENT` when the
+    directory was already gone). The
     interrupted CLI exits 1 with EMPTY stdout ("exit 1 and no code" means retry). A cleanup killed by SIGKILL or power loss
     after the claim leaves `.gone-<root>-<hex>` (maybe half removed or sealed), as does a refusal below. **Ownership rule: lock
     first, rename second, put back only under the lock you hold.** The root is opened (mode repaired to `u+rwx`) and its exclusive
@@ -1560,19 +1614,30 @@ def cleanup_root(root: str | os.PathLike) -> str:
     NOTHING renamed. **Callers (C4f): exit 1 with `REMOVE_FAILED` and that stderr text means retry later; so does "no code".** The next
     `cleanup_root(<root>)` finishes each leftover (`_recover`) whose VALIDATED MARKER names the root (owner dead; a directory of
     ours, not a link; the name only narrows the search; an empty marker-less one is just removed) and answers `REMOVED`, or the
-    refusal for one it could not finish. A non-empty marker-less `.gone-<root>-<16 hex>` (e.g. a SIGKILL during the marker restore) is
-    `MARKER_MISSING` until a human removes it or writes the marker back. `RETRY` (internal) is any claim that vanished or was put
+    refusal for one it could not finish. A non-empty marker-less `.gone-<root>-<16 hex>` is `MARKER_MISSING` until a human removes it,
+    or moves its `.marker-<root>-<16 hex>` back into it as `.bench-root.json`. A cleanup's own failures leave one only when two
+    things coincide while the marker is set aside: an entry added to the claim by a late writer, AND no restore (SIGKILL or power loss before it; the restore failing on
+    both attempts; or, on a recoverer, which has no second `_put_back` of its own, interrupts that hit both restore chances).
+    Without `flock`, another cleaner of the same claim can also see it that way, but only until the one holding the marker restores it.
+    The same two conditions, met while a later call removes an empty claim left without its marker, put that non-empty directory at
+    the root name, still `MARKER_MISSING`.
+    A set-aside file can also be left over with nothing to restore it to (SIGKILL or power loss, a failing unlink, a restore that
+    kept failing, a second interrupt during it): nothing reads, matches or removes it (recovery deletes claims only), so it stays in
+    the fixed parent, at most one per such failed call. `RETRY` (internal) is any claim that vanished or was put
     back while this call waited, and the root name existing again after an empty scan: `cleanup_root` looks again (up to 3 times,
     then `REMOVE_FAILED`) and never turns it into `ABSENT`. So `ABSENT` means: the path is gone AND no leftover of this root that
     this call could examine remains; an error while scanning is `REMOVE_FAILED`. The losers of an N-way race answer `ABSENT` only
     when the winner finishes within the wait. `flock` failing with an errno that means "unsupported" (`ENOLCK`, `EOPNOTSUPP`,
     `ENOSYS`, `EINVAL`, or no `fcntl`) leaves the rename claim alone: two cleaners may then both finish one claim (both may report
-    `REMOVED`), and only the call that made a claim ever puts it back; any other `flock` error (`EIO`, `EBADF`, `EMFILE`) is a
+    `REMOVED`), and only the call that made a claim ever puts it back (any call moves back a marker it set aside itself, which does
+    not move the directory); any other `flock` error (`EIO`, `EBADF`, `EMFILE`) is a
     refusal. A leftover of an earlier incarnation of `<root>` is not touched while `<root>` exists (the next call finishes it).
     Killed before the claim, nothing changed but modes. The soft `RLIMIT_NOFILE` is raised to `min(hard, 4096)` for the call:
     process-wide, so other threads see it (the CLI is unaffected). POSIX only. Depth bound: one descriptor per level, so a chain
     deeper than ~4,090 levels is not removable under a soft `RLIMIT_NOFILE` of 256 (macOS; Linux's usual 1M is not reached):
-    hostile-only, no safety impact. Residual: a rename back onto an EMPTY directory at the root name replaces it.
+    hostile-only, no safety impact. Residual: a rename back onto an EMPTY directory at the root name replaces it (it is looked for
+    just before); likewise a file created at the marker's name between the look and the marker's rename back is replaced, and
+    something swapped in at the set-aside name between its identity check and the rename or unlink is moved or removed.
 
     The root's mode is repaired BEFORE the marker is read (a mode-0 root hides its marker), so a refused cleanup (bad marker,
     live owner) can leave a 0500 root at 0700. Residual: the fixed parent and the root are validated BY PATH and re-checked
@@ -1614,6 +1679,7 @@ def _cleanup(root: str | os.PathLike) -> str:
         if _pid_alive(marker["pid"]):
             return "OWNER_ALIVE"
         claimed = f".gone-{name}-{os.urandom(8).hex()}"
+        aside: list[tuple[str, tuple[int, int]]] = []
         if (_identity(parent), _identity(path)) != identities:
             return "ROOT_CHANGED"
         try:
@@ -1621,9 +1687,9 @@ def _cleanup(root: str | os.PathLike) -> str:
             if _id_at(pfd, claimed) != identities[1]:  # raced the rename: what was moved is not what was validated; undo OUR rename
                 os.rename(claimed, name, src_dir_fd=pfd, dst_dir_fd=pfd)
                 return "ROOT_CHANGED"
-            return _finish(pfd, claimed, identities[1], name, cfd, True, real)
+            return _finish(pfd, claimed, identities[1], name, cfd, True, real, aside)
         except BaseException:  # an interrupt anywhere from the rename on: put the claim back, through the locked descriptor
-            _put_back(pfd, claimed, name, identities[1], cfd, None)
+            _put_back(pfd, claimed, name, identities[1], cfd, None, aside)
             raise
     except BenchmarkGateError as exc:
         return "ABSENT" if exc.code == "MARKER_MISSING" and not os.path.lexists(path) else exc.code
@@ -4162,6 +4228,14 @@ def main(argv: list[str] | None = None) -> int:
     cleanup = sub.add_parser("cleanup", help="remove a dispatch-unique root (exit 0 removed/absent, 1 refused or interrupted, no code on stdout = retry; "
                              "REMOVE_FAILED 'claimed root is locked by another process' = retry later)")
     cleanup.add_argument("--root", required=True, metavar="DIR")
+    cleanup.formatter_class = argparse.RawDescriptionHelpFormatter  # keeps the stderr text to search for on one line
+    cleanup.description = ("Remove one dispatch-unique root and print the result code on stdout.\n\n"
+                           "exit 0: REMOVED or ABSENT\n"
+                           "exit 1: refused (the code is on stdout), or interrupted (no code on stdout)\n"
+                           "exit 2: usage error\n\n"
+                           "Retry later after exit 1 with either of:\n"
+                           "  REMOVE_FAILED, and on stderr: claimed root is locked by another process\n"
+                           "  no code on stdout")
     cleanup.set_defaults(func=_cmd_cleanup)
     try:
         args = parser.parse_args(argv)
