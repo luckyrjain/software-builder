@@ -824,6 +824,18 @@ def _fp(root: Path) -> str:
     return bg.fingerprint_tree(root, limit=1000)
 
 
+def _next_ctime_tick(probe: Path) -> None:
+    """Return once the filesystem stamps a later ctime than it does now. Linux stamps file times from a coarse clock (a few ms), so an edit made
+    right after the baseline can keep the same ctime (residual R6); a real run's baseline files are far older than any child."""
+    def stamp() -> int:
+        probe.write_text("tick")
+        return probe.stat().st_ctime_ns
+    first, deadline = stamp(), time.monotonic() + 5
+    while stamp() <= first:
+        assert time.monotonic() < deadline, "the ctime clock did not move"
+        time.sleep(0.001)
+
+
 @posix_only
 def test_fingerprint_changes_for_each_input(tmp_path):
     root = _fp_tree(tmp_path)
@@ -832,6 +844,7 @@ def test_fingerprint_changes_for_each_input(tmp_path):
 
     def changed(label, mutate):
         before = _fp(root)
+        _next_ctime_tick(tmp_path / "tick-probe")
         mutate()
         after = _fp(root)
         assert after != before, label
@@ -862,6 +875,7 @@ def test_fingerprint_changes_for_each_input(tmp_path):
     empty_b.mkdir()
     assert _fp(empty_a) != _fp(empty_b)  # both empty: only the root triple differs
     before = _fp(empty_a)
+    _next_ctime_tick(tmp_path / "tick-probe")
     os.chmod(empty_a, 0o700)
     os.utime(empty_a, ns=(1, 1))
     (empty_a / "t").write_text("")
