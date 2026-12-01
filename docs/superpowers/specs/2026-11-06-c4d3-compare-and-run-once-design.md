@@ -28,7 +28,7 @@ I1 to I10** (after the code existed). Commit names use "round N" for implementat
   contract of C4e, and records the rest as residuals.
 - rev 7 (D6, the last allowed; applied without a further round): `dependency_parity` became a full site-packages **inventory** (every file hash-verified
   or allowlisted, no symlinks, no bytecode, one exempt editable dist limited to its own names with its finder mapping parsed and confined to the export);
-  the interpreter pin gained a **start-up probe** (`python -I -S -B`) because CPython finds the stdlib from `pyvenv.cfg` `home`; error codes of the
+  the interpreter pin gained a **start-up probe** (`python -I -S`; `-B` was added after the merge, see 2.5) because CPython finds the stdlib from `pyvenv.cfg` `home`; error codes of the
   interpreter helper named; `pyvenv.cfg` in the baseline fingerprint; `interpreter_writable=n/a`; the editable-finder, bytecode and `.egg-link`
   residuals settled; minors from the Software Architect (CLEAN) applied. Open risk accepted knowingly: no seventh review round.
 

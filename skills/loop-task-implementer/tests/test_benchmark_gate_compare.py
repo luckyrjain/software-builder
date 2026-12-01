@@ -1148,7 +1148,7 @@ def test_startup_probe_catches_a_redirected_home(tmp_path):
     shutil.copyfile(real_stdlib / "os.py", decoy / "lib" / real_python.name / "os.py")
     cfg = root / "pyvenv.cfg"
     cfg.write_text(re.sub(r"(?m)^home = .*$", f"home = {decoy / 'bin'}", cfg.read_text()))
-    seen = subprocess.run([str(root / "bin" / "python"), "-I", "-S", "-c", "import os,sys;print(os.path.realpath(sys.base_prefix))"],
+    seen = subprocess.run([str(root / "bin" / "python"), "-I", "-S", "-B", "-c", "import os,sys;print(os.path.realpath(sys.base_prefix))"],
                           capture_output=True, text=True, timeout=60).stdout.strip()
     if seen != os.path.realpath(decoy):
         # macOS framework builds find their stdlib from the loaded dylib and ignore `home`: there is nothing to redirect on such a build
