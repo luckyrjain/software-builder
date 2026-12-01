@@ -87,6 +87,17 @@ jobs:
           sudo apt-get install -y shellcheck ripgrep
           python3 -m pip install --require-hashes -r requirements.lock
 
+      # The benchmark gate's interpreter pin covers the stdlib's __pycache__, and this
+      # interpreter is writable and shared by every lint-suites target. Compile the stdlib
+      # first, so that a first import in one target cannot write a .pyc and change the pin
+      # while another target's real-pytest gate test is comparing (INTERPRETER_CHANGED).
+      # compileall exits non-zero for any file it cannot compile, which must not fail the
+      # job: a module left uncompiled shows up as that same gate test failure.
+      - name: Precompile the standard library
+        run: |
+          stdlib="$(python3 -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')"
+          python3 -m compileall -q -j 0 -x '/site-packages/' "$stdlib" || echo "some standard-library files did not compile"
+
       - name: make lint-suites
         # --output-sync=target keeps each target's output contiguous instead of interleaving
         # lines from ~19 concurrent lint-* recipes, which otherwise makes a failure's log
