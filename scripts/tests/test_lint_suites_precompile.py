@@ -18,15 +18,16 @@ ROOT = Path(__file__).resolve().parents[2]
 COMMAND = "python3 -I skills/loop-task-implementer/scripts/precompile_stdlib.py"
 
 
-@pytest.mark.parametrize("workflow_file, job_name, suite_command", [
-    ("lint.yml", "lint-suites", "lint-suites"),
-    ("release.yml", "release", "make lint\n"),  # `make lint` includes lint-suites
+@pytest.mark.parametrize("workflow_file, job_name, suite_script", [
+    ("lint.yml", "lint-suites", 'make -j"$(nproc)" --output-sync=target lint-suites'),
+    ("release.yml", "release", "make lint\nmake package-release"),  # `make lint` includes lint-suites
 ])
-def test_the_stdlib_is_compiled_immediately_before_the_suites(workflow_file, job_name, suite_command) -> None:
+def test_the_stdlib_is_compiled_immediately_before_the_suites(workflow_file, job_name, suite_script) -> None:
     workflow = yaml.safe_load((ROOT / ".github" / "workflows" / workflow_file).read_text(encoding="utf-8"))
     job = workflow["jobs"][job_name]
     # job-level switches that would skip the step, tolerate its failure or replace its shell
-    assert not {"if", "continue-on-error", "defaults"} & set(job) and "defaults" not in workflow
+    assert not {"if", "continue-on-error", "defaults", "env"} & set(job)
+    assert not {"defaults", "env"} & set(workflow)
     steps = job["steps"]
     found = [index for index, step in enumerate(steps) if step.get("run", "").strip() == COMMAND]
     assert len(found) == 1, f"{workflow_file} needs exactly one step whose whole script is: {COMMAND}"
@@ -41,7 +42,8 @@ def test_the_stdlib_is_compiled_immediately_before_the_suites(workflow_file, job
     assert next(index for index, run in enumerate(runs) if "pip install --require-hashes" in run) < at
     assert not [run for run in runs[:at] if "make " in run or "pytest" in run]
     # nothing may come between: another setup-python, or a step removing __pycache__, would undo it
-    suites = [index for index, run in enumerate(runs) if suite_command in run]
+    # the whole script, so that nothing inside the step can undo the compile or tolerate the suites' failure
+    suites = [index for index, run in enumerate(runs) if run.strip() == suite_script]
     assert suites, f"no step in {workflow_file} runs the suites"
     assert suites[0] == at + 1, steps[at + 1:suites[0]]
     assert not {"if", "continue-on-error", "shell"} & set(steps[suites[0]])

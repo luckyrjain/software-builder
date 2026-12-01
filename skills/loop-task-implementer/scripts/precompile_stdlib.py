@@ -19,7 +19,7 @@ lacks them).
 ``sys.path``. An optional argument names another stdlib directory (one holding ``os.py``).
 Exit status: 0, every module outside ``test``/``tests`` directories and the top-level
 ``site-packages`` has bytecode an import would use as it is; 1, some do not and could not be
-written, or a directory could not be listed (named on stderr); 2, wrong invocation. Files under
+written, or a directory or file could not be read (named on stderr); 2, wrong invocation. Files under
 ``test``/``tests`` directories may be broken on purpose: they are compiled where possible and
 never fail the run.
 """
@@ -31,6 +31,7 @@ import importlib.util
 import os
 import py_compile
 import re
+import stat
 import sys
 import sysconfig
 from collections.abc import Iterator
@@ -41,19 +42,29 @@ _UNCHECKED_HASH = 1  # the pyc flag word (PEP 552): a hash pyc whose source is n
 _CHECKED_HASH = 3
 
 
-def _sources(stdlib: str, unlisted: list[str]) -> Iterator[tuple[str, bool]]:
+def _sources(stdlib: str, unreadable: list[str]) -> Iterator[tuple[str, bool]]:
     """``(path, checked)`` for every ``.py``; ``checked`` is false under ``test``/``tests``. Directory links are not followed (the pin does
-    not follow them either). A directory that cannot be listed is added to ``unlisted``."""
+    not follow them either). A directory that cannot be listed, and a file that cannot be examined (a directory without search
+    permission), is added to ``unreadable``."""
     unchecked: set[str] = set()
-    for directory, subdirs, names in os.walk(stdlib, onerror=lambda exc: unlisted.append(str(exc.filename))):
+    for directory, subdirs, names in os.walk(stdlib, onerror=lambda exc: unreadable.append(str(exc.filename))):
         top = directory == stdlib
         subdirs[:] = [d for d in subdirs if d != "__pycache__" and not (top and d == "site-packages")]
         for name in subdirs:
             if directory in unchecked or name in _UNCHECKED:
                 unchecked.add(os.path.join(directory, name))
         for name in names:
+            if not name.endswith(".py"):
+                continue
             path = os.path.join(directory, name)
-            if name.endswith(".py") and os.path.isfile(path):
+            try:
+                mode = os.stat(path).st_mode
+            except FileNotFoundError:  # a dangling link: nothing to import
+                continue
+            except OSError:
+                unreadable.append(path)
+                continue
+            if stat.S_ISREG(mode):
                 yield path, directory not in unchecked
 
 
@@ -92,8 +103,8 @@ def main(stdlib: str | None = None) -> int:
     # the result is ignored: broken test fixtures make it false on a full CPython. The check below decides.
     compileall.compile_dir(root, maxlevels=100, quiet=2, rx=skip, workers=1)
     stale: list[str] = []
-    unlisted: list[str] = []
-    for source, checked in _sources(root, unlisted):
+    unreadable: list[str] = []
+    for source, checked in _sources(root, unreadable):
         if _is_current(source):
             continue
         # compileall compares only the mtime, so a size-only mismatch is left for this; a test fixture without bytecode stays as it is
@@ -104,10 +115,10 @@ def main(stdlib: str | None = None) -> int:
                 pass
         if checked and not _is_current(source):
             stale.append(source)
-    if stale or unlisted:
-        print(f"error: under {root}, {len(stale)} modules have no current bytecode and {len(unlisted)} directories cannot be listed, "
+    if stale or unreadable:
+        print(f"error: under {root}, {len(stale)} modules have no current bytecode and {len(unreadable)} paths cannot be read, "
               "for example:", file=sys.stderr)
-        for path in (sorted(unlisted) + sorted(stale))[:_SHOWN]:
+        for path in (sorted(unreadable) + sorted(stale))[:_SHOWN]:
             print(f"  {os.path.relpath(path, root)}", file=sys.stderr)
         return 1
     print(f"the standard library under {root} is byte-compiled")

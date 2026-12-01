@@ -49,7 +49,7 @@ def test_compiles_every_module_including_nested_site_packages_but_not_the_top_le
     assert not _cached(root / "site-packages" / "d.py").exists()
 
 
-@pytest.mark.parametrize("directory", ["test", "pkg/tests"])
+@pytest.mark.parametrize("directory", ["test", "pkg/tests", "test/sub", "pkg/tests/data/deeper"])
 def test_a_file_that_cannot_compile_in_a_test_directory_is_tolerated(tool, tmp_path, directory):
     root = _tree(tmp_path, {"a.py": "x = 1\n", f"{directory}/bad.py": "def (:\n", f"{directory}/good.py": "y = 1\n"})
     assert tool.main(str(root)) == 0
@@ -132,6 +132,23 @@ def test_a_directory_that_cannot_be_listed_fails(tool, tmp_path):
         (root / "closed").chmod(0o755)
 
 
+@pytest.mark.skipif(getattr(os, "geteuid", lambda: 0)() == 0, reason="needs a user who cannot enter a closed directory")
+def test_a_directory_that_can_be_listed_but_not_entered_fails(tool, tmp_path, capsys):
+    root = _tree(tmp_path / "lib", {"closed/b.py": "y = 2\n"})
+    (root / "closed").chmod(0o444)
+    try:
+        assert tool.main(str(root)) == 1
+        assert os.path.join("closed", "b.py") in capsys.readouterr().err
+    finally:
+        (root / "closed").chmod(0o755)
+
+
+def test_a_dangling_link_is_not_a_module(tool, tmp_path):
+    root = _tree(tmp_path, {})
+    (root / "gone.py").symlink_to(root / "nowhere")
+    assert tool.main(str(root)) == 0
+
+
 def _cannot_write(tool, monkeypatch):
     """What the check sees when nothing can be written (an unwritable stdlib), for root too."""
     monkeypatch.setattr(tool.compileall, "compile_dir", lambda *a, **k: False)
@@ -171,7 +188,13 @@ def _unknown_flags(source: Path, pyc: Path):
     pyc.write_bytes(data[:4] + (8).to_bytes(4, "little") + data[8:])
 
 
-@pytest.mark.parametrize("spoil", [_older_mtime, _other_size, _other_magic, _unknown_flags])
+def _truncated(source: Path, pyc: Path):
+    # eight bytes with the unchecked-hash flag word: only the length shows it is not a whole header
+    data = pyc.read_bytes()
+    pyc.write_bytes(data[:4] + (1).to_bytes(4, "little"))
+
+
+@pytest.mark.parametrize("spoil", [_older_mtime, _other_size, _other_magic, _unknown_flags, _truncated])
 def test_bytecode_an_import_would_rewrite_fails_when_it_cannot_be_rewritten(tool, tmp_path, monkeypatch, spoil):
     root = _compiled(_tree(tmp_path, {"a.py": "x = 1\n"}))
     spoil(root / "a.py", _cached(root / "a.py"))
