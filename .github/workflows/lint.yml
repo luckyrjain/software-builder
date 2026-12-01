@@ -87,11 +87,20 @@ jobs:
           sudo apt-get install -y shellcheck ripgrep
           python3 -m pip install --require-hashes -r requirements.lock
 
+      # The benchmark gate's interpreter pin covers the stdlib's __pycache__, and this
+      # interpreter is writable and shared by every lint-suites target. Compile the stdlib
+      # first, so that a first import in one target cannot write a .pyc and change the pin
+      # while another target's real-pytest gate test is comparing (INTERPRETER_CHANGED).
+      # The script fails the job if a module outside test directories and the top-level
+      # site-packages is left uncompiled.
+      - name: Precompile the standard library
+        run: python3 -I skills/loop-task-implementer/scripts/precompile_stdlib.py
+
       - name: make lint-suites
         # --output-sync=target keeps each target's output contiguous instead of interleaving
         # lines from ~19 concurrent lint-* recipes, which otherwise makes a failure's log
-        # unreadable. PYTEST_XDIST_WORKERS caps scripts/tests/'s own xdist worker pool
-        # (normally "-n auto", i.e. one per core) so it doesn't claim every core while ~18
+        # unreadable. PYTEST_XDIST_WORKERS caps the own xdist worker pool of scripts/tests/ and of
+        # lint-loop-task-implementer-scripts (normally "-n auto", i.e. one per core) so neither claims every core while ~18
         # sibling lint-suites targets are also mid-flight under this same `make -j"$(nproc)"`
         # -- the oversubscription class make/core.mk's PYTEST_XDIST_FLAG comment documents,
         # previously the source of sporadic broken-pipe/flaky dangling-link failures.
