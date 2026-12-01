@@ -233,7 +233,7 @@ C4e shows beside the accept action. **C4e must never auto-retry `INTERPRETER_WRI
 writable interpreter can fail an honest run: that is a host-or-tamper signal and C4e sends it to a human, not to the Builder. **Provisioning for a writable
 interpreter:** byte-compile its stdlib before the first `snapshot-venv` (`<that interpreter> -I precompile_stdlib.py`, in the skill's `scripts/`; it compiles,
 checks every module outside `test`/`tests` directories and the top-level `site-packages`, and exits non-zero if one has no current bytecode
-or a path cannot be read), so that an ordinary
+or a directory cannot be listed or a module examined), so that an ordinary
 first import by another process has nothing to write. `lint-suites` does this in CI, where the real-pytest rows failed this way on a
 shared runner interpreter; the release workflow, which runs the same tests, does it as a precaution. It does not cover bytecode at another optimization level (`-O`), a stdlib source changed afterwards, or non-bytecode files an
 import generates (`lib2to3`'s grammar pickles on 3.12 and earlier, if the install lacks them). The harness never takes

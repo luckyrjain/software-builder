@@ -19,9 +19,10 @@ lacks them).
 ``sys.path``. An optional argument names another stdlib directory (one holding ``os.py``).
 Exit status: 0, every module outside ``test``/``tests`` directories and the top-level
 ``site-packages`` has bytecode an import would use as it is; 1, some do not and could not be
-written, or a directory or file could not be read (named on stderr); 2, wrong invocation. Files under
-``test``/``tests`` directories may be broken on purpose: they are compiled where possible and
-never fail the run.
+written, or a directory could not be listed or a ``.py`` entry could not be examined, anywhere in
+the walk (all named on stderr); 2, wrong invocation. Files under ``test``/``tests`` directories
+may be broken on purpose: they are compiled where possible, and one that does not compile never
+fails the run.
 """
 
 from __future__ import annotations

@@ -149,6 +149,13 @@ def test_a_dangling_link_is_not_a_module(tool, tmp_path):
     assert tool.main(str(root)) == 0
 
 
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs FIFOs")
+def test_a_special_file_named_like_a_module_is_left_alone(tool, tmp_path):
+    root = _tree(tmp_path, {})
+    os.mkfifo(root / "pipe.py")
+    assert tool.main(str(root)) == 0
+
+
 def _cannot_write(tool, monkeypatch):
     """What the check sees when nothing can be written (an unwritable stdlib), for root too."""
     monkeypatch.setattr(tool.compileall, "compile_dir", lambda *a, **k: False)

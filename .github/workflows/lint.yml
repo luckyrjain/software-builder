@@ -91,7 +91,8 @@ jobs:
       # interpreter is writable and shared by every lint-suites target. Compile the stdlib
       # first, so that a first import in one target cannot write a .pyc and change the pin
       # while another target's real-pytest gate test is comparing (INTERPRETER_CHANGED).
-      # The script fails the job if any module outside test directories is left uncompiled.
+      # The script fails the job if a module outside test directories and the top-level
+      # site-packages is left uncompiled.
       - name: Precompile the standard library
         run: python3 -I skills/loop-task-implementer/scripts/precompile_stdlib.py
 
