@@ -42,7 +42,7 @@ and ``PIP_NO_CACHE_DIR=1``, from pinned requirements (or a wheelhouse), ideally 
 dependencies then compile on every run on both sides; the interpreter pin does not cover site-packages, so the removal leaves the pins valid).
 An interpreter that is not writable by the build user is preferred (a writable one needs ``--allow-writable-interpreter``, a human's signal, and
 shows in the ``RESULT:`` line). A writable interpreter's stdlib is also byte-compiled BEFORE the first ``snapshot-venv``
-(``python -m compileall -q -x '/site-packages/' <stdlib>``): the pin covers its ``__pycache__``, so the first import of a not-yet-compiled module
+(``<that interpreter> -I precompile_stdlib.py``, beside this file; it exits non-zero if a module is left uncompiled): the pin covers its ``__pycache__``, so the first import of a not-yet-compiled module
 by ANY process that may write bytecode there would otherwise end a later ``compare`` with ``INTERPRETER_CHANGED``. A stray-process census around the installs is recommended and not enforced here: it is the Orchestrator-side check for the
 accepted ``setsid`` residual [R1]. The harness's euid must not be 0: a euid-0 Orchestrator (e.g. Docker as root) gets ``INTERPRETER_WRITABLE`` on EVERY
 compare (root owns, and can write, every interpreter file, so the interpreter is never "non-writable") and every symlink alias is refused, so root is

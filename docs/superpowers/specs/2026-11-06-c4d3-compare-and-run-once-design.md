@@ -231,7 +231,8 @@ writable by the euid (`os.access(W_OK)` or owned by the euid), computed while ha
 C4e shows beside the accept action. **C4e must never auto-retry `INTERPRETER_WRITABLE` with the flag: the flag is a human signal.** The pin is recomputed
 (with the probe) at steps 4, 9 and 12 (`INTERPRETER_CHANGED`); because `__pycache__` is hashed, another process legitimately writing bytecode into a
 writable interpreter can fail an honest run: that is a host-or-tamper signal and C4e sends it to a human, not to the Builder. **Provisioning for a writable
-interpreter:** byte-compile its stdlib before the first `snapshot-venv` (`python -m compileall -q -x '/site-packages/' <stdlib>`), so that an ordinary
+interpreter:** byte-compile its stdlib before the first `snapshot-venv` (`<that interpreter> -I precompile_stdlib.py`, in the skill's `scripts/`; it compiles,
+checks every module outside `test`/`tests` directories and exits non-zero if one has no current bytecode), so that an ordinary
 first import by another process has nothing to write. `lint-suites` does this in CI, where the real-pytest rows failed this way on a shared runner
 interpreter. It does not cover bytecode at another optimization level (`-O`) or a stdlib source changed afterwards. The harness never takes
 the stdlib path from `home`. The trace result's `interpreter` string is child-derived and is not an identity check. `snapshot-venv` prints the pin; a
