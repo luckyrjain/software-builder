@@ -1621,8 +1621,9 @@ def _move_marker_back(pfd: int, cfd: int, want: tuple[int, int], aside: list[tup
     """Rename what `_set_marker_aside` moved back to the marker's name in `cfd` (the directory `want`). It returns without moving
     anything when the set-aside name is not there on two looks (for example the marker never moved, is already back, or the file was
     removed), when that name holds another object, or when the marker's name is taken (looked at just before the rename). A rename
-    that says `ENOENT` drops the file only if the parent then lists no directory `want` (it was removed: an interrupt right after the
-    `rmdir`); otherwise the file is kept and the error raised. Raises `OSError`."""
+    that says `ENOENT` drops the file only if the parent then lists no directory `want` (as after an interrupt right after the
+    `rmdir`; a directory moved out of the parent is not listed either); otherwise the file is kept and the error raised. Raises
+    `OSError`."""
     for name, identity in aside:
         there = None
         for _ in range(2):  # one stray `ENOENT` must not read as "nothing to move back"
@@ -1839,13 +1840,16 @@ def cleanup_root(root: str | os.PathLike) -> str:
     **Needs a human** (later calls keep refusing until someone repairs or removes something by hand). This section does NOT list
     every stuck state. For any other persistent refusal, the starting point is the reason on stderr (the CLI prints one for
     `REMOVE_FAILED` only; for another code, start from the code), and nothing should be deleted without checking it first.
+    One state not covered below is a directory for this root that another user owns. At the ROOT name it answers `NOT_OWNED`; as a
+    `.gone-` leftover it is skipped, so the call can answer `ABSENT` while it remains.
 
     States without a valid marker. What you see, and the answer:
     - `.gone-<root>-<16 hex>`, non-empty, nothing at `.bench-root.json`: `MARKER_MISSING`. (An empty one is not stuck for lack of
       a marker.)
     - the ROOT name, nothing at `.bench-root.json`, empty or not: `MARKER_MISSING`.
-    - either name, no valid marker in what is at `.bench-root.json`: `MARKER_INVALID` (wrong content, FIFO, directory),
-      `MARKER_MISSING` (symlink, unreadable file) or `REMOVE_FAILED` (socket; this can move a claim to the ROOT name).
+    - either name, no valid marker in what is at `.bench-root.json`: `MARKER_INVALID` (wrong content; a readable FIFO or
+      directory), `MARKER_MISSING` (symlink; an unreadable file, FIFO or directory) or `REMOVE_FAILED` (socket; this can move a
+      claim to the ROOT name).
     Repair these while nothing uses the directory or `<root>` (cleanup deletes everything inside) and no cleanup of `<root>` runs
     (without `flock`, a running one can cause a passing `MARKER_MISSING`). Remove what is at `.bench-root.json` (the entry itself,
     not what it links to). If the fixed parent has `.marker-<root>-<16 hex>` files, rename one to that path. Match the whole name;
@@ -1867,7 +1871,8 @@ def cleanup_root(root: str | os.PathLike) -> str:
       `REMOVE_FAILED` with the reason on stderr, not the "locked by another process" text. The directory may be at the ROOT name
       (a call can move a claim there) or under a claim name (for example when it cannot be opened). The reason says what failed
       (an OS error, or a count of entries and the first top-level name) and need not name the cause. Repair: find and remove the
-      cause (look at flags, permissions, ownership and the mount), then call `cleanup_root(<root>)` until `ABSENT`.
+      cause (look at flags, permissions, ownership and the mount; change a symbolic link's flags with `chflags -h`, which acts on
+      the link, not its target), then call `cleanup_root(<root>)` until `ABSENT`.
     - A non-directory (a file or a symlink) at the ROOT name while a `.gone-<root>-<16 hex>` leftover exists: every call answers
       `NOT_A_DIRECTORY`, and the leftover is not examined. Repair: after checking what it is, remove that entry itself (never a
       symlink's target), then call `cleanup_root(<root>)` again.
@@ -1882,7 +1887,7 @@ def cleanup_root(root: str | os.PathLike) -> str:
     itself, which does not move the directory); inside `_finish`, an `OSError` raised when the claim's name is then gone is `RETRY`,
     not `REMOVE_FAILED` (opening or locking a claim, and entries `_remove_contents` could not delete, keep their own codes); any
     other `flock` error (`EIO`, `EBADF`, `EMFILE`) is a
-    refusal. A leftover of an earlier incarnation of `<root>` is not touched while `<root>` exists (the next call finishes it).
+    refusal. A leftover of an earlier incarnation of `<root>` is not touched while `<root>` exists.
     Killed before the claim, nothing changed but modes. The soft `RLIMIT_NOFILE` is raised to `min(hard, 4096)` for the call:
     process-wide, so other threads see it (the CLI is unaffected). POSIX only. Depth bound: one descriptor per level, so a chain
     deeper than ~4,090 levels is not removable under a soft `RLIMIT_NOFILE` of 256 (macOS; Linux's usual 1M is not reached):
@@ -6572,8 +6577,9 @@ def _cmd_cleanup(args: argparse.Namespace) -> int:
     """Remove one dispatch-unique root; print the result code: exit 0 for ``REMOVED``/``ABSENT``, 1 for a refusal (``REMOVE_FAILED``
     adds the escaped reason on stderr; its ``first: <name>`` is the first TOP-LEVEL entry; "claimed root is locked by another
     process" means retry later). SIGINT, SIGTERM and SIGHUP become
-    ``KeyboardInterrupt`` (the first also ignores the others, so a second Ctrl-C cannot interrupt the put-back): the claimed tree is
-    put back, exit 1; other fatal signals leave ``.gone-<root>-<hex>`` (see ``cleanup_root``)."""
+    ``KeyboardInterrupt`` (the first also ignores the others, so a second Ctrl-C cannot interrupt the put-back): exit 1, and
+    putting a claimed tree back is only best effort (see ``_put_back``); other fatal signals leave ``.gone-<root>-<hex>`` (see
+    ``cleanup_root``)."""
     try:
         with _with_signal_handlers():
             code = cleanup_root(args.root)
