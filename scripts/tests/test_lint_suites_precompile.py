@@ -1,4 +1,4 @@
-"""`lint-suites` must byte-compile the runner's stdlib before any test target runs.
+"""A workflow that runs the test suites must byte-compile the runner's stdlib first.
 
 The benchmark gate's interpreter pin covers the stdlib's ``__pycache__``. The runner's
 interpreter is writable and shared by every ``lint-suites`` target, so a stdlib module
@@ -11,24 +11,38 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 COMMAND = "python3 -I skills/loop-task-implementer/scripts/precompile_stdlib.py"
 
 
-def test_lint_suites_compiles_the_stdlib_after_installing_and_before_testing() -> None:
-    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "lint.yml").read_text(encoding="utf-8"))
-    job = workflow["jobs"]["lint-suites"]
+@pytest.mark.parametrize("workflow_file, job_name, suite_command", [
+    ("lint.yml", "lint-suites", "lint-suites"),
+    ("release.yml", "release", "make lint\n"),  # `make lint` includes lint-suites
+])
+def test_the_stdlib_is_compiled_immediately_before_the_suites(workflow_file, job_name, suite_command) -> None:
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / workflow_file).read_text(encoding="utf-8"))
+    job = workflow["jobs"][job_name]
+    # job-level switches that would skip the step, tolerate its failure or replace its shell
+    assert not {"if", "continue-on-error", "defaults"} & set(job) and "defaults" not in workflow
     steps = job["steps"]
     found = [index for index, step in enumerate(steps) if step.get("run", "").strip() == COMMAND]
-    assert len(found) == 1, f"lint-suites needs exactly one step whose whole script is: {COMMAND}"
+    assert len(found) == 1, f"{workflow_file} needs exactly one step whose whole script is: {COMMAND}"
     at = found[0]
-    # a skipped, tolerated or redirected step would leave the stdlib uncompiled without failing the job
-    assert set(steps[at]) <= {"name", "run"}
+    # only the release job may be conditional, and only on the script existing in the tag being released
+    allowed = {"name", "run"}
+    if workflow_file == "release.yml":
+        assert steps[at].get("if") == f"hashFiles('{COMMAND.split()[-1]}') != ''"
+        allowed |= {"if"}
+    assert set(steps[at]) <= allowed
     runs = [step.get("run", "") for step in steps]
-    install = next(index for index, run in enumerate(runs) if "pip install --require-hashes" in run)
-    assert install < at
+    assert next(index for index, run in enumerate(runs) if "pip install --require-hashes" in run) < at
     assert not [run for run in runs[:at] if "make " in run or "pytest" in run]
-    assert any("lint-suites" in run for run in runs[at + 1:])
+    # nothing may come between: another setup-python, or a step removing __pycache__, would undo it
+    suites = [index for index, run in enumerate(runs) if suite_command in run]
+    assert suites, f"no step in {workflow_file} runs the suites"
+    assert suites[0] == at + 1, steps[at + 1:suites[0]]
+    assert not {"if", "continue-on-error", "shell"} & set(steps[suites[0]])
     assert (ROOT / COMMAND.split()[-1]).is_file()
