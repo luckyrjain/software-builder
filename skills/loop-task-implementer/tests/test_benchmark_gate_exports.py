@@ -2755,6 +2755,85 @@ def test_without_flock_a_holder_killed_with_the_marker_aside_after_the_claim_wen
     assert bg.cleanup_root(root) == "REMOVED" and bg.cleanup_root(root) == "ABSENT" and not set_asides(root.parent)
 
 
+# --- C4c final review: when a put-back may move a claim ---
+
+def test_an_empty_claim_whose_rmdir_fails_stays_under_its_claim_name(root, monkeypatch):
+    held, _ = hand_claim(root, put_marker=False)
+    with monkeypatch.context() as hook:
+        fired = fail_the_final_rmdir(hook, "rmdir fails", root.parent)  # the recoverer passes `_put_back` an empty `aside` list
+        assert bg.cleanup_root(root) == "REMOVE_FAILED"
+    assert fired and not root.exists() and held.is_dir() and not os.listdir(held)  # at the root name it would be stuck for good
+    assert bg.cleanup_root(root) == "REMOVED" and not held.exists()
+
+def test_a_put_back_does_not_rename_when_the_look_at_the_root_name_fails(root, monkeypatch):
+    held, ident = hand_claim(root, put_marker=True)
+    root.mkdir()
+    squatter, real, looked = root.stat().st_ino, os.stat, []
+
+    def look_fails(path, *rest, **kw):
+        if path == root.name and kw.get("dir_fd") is not None:
+            looked.append(1)
+            raise OSError(errno.EIO, "injected")  # not "nothing there": a rename now would replace the empty directory
+        return real(path, *rest, **kw)
+
+    with monkeypatch.context() as hook:
+        hook.setattr(os, "stat", look_fails)
+        put_back_by_hand(root, held, ident)
+    assert looked and root.stat().st_ino == squatter and not os.listdir(root) and (held / bg._MARKER_NAME).is_file()
+
+def test_without_flock_a_claimer_refused_for_undeletable_entries_puts_its_claim_back(root, monkeypatch):
+    with monkeypatch.context() as hook:
+        hook.setattr(bg, "_lock", lambda fd: None)
+        hook.setattr(bg, "_remove_contents", lambda cfd: "1 entries could not be removed (first: head)")
+        assert bg.cleanup_root(root) == "REMOVE_FAILED"
+    assert "could not be removed" in bg._failure and (root / bg._MARKER_NAME).is_file() and not claimed(root.parent)
+    assert bg.cleanup_root(root) == "REMOVED"
+
+def test_without_flock_a_claimer_whose_marker_turns_invalid_after_the_claim_puts_it_back(root, monkeypatch):
+    real, rewritten = os.rename, []
+
+    def rewritten_after_the_claim(src, dst, **kw):
+        real(src, dst, **kw)
+        if not rewritten and str(dst).startswith(".gone-"):
+            (root.parent / dst / bg._MARKER_NAME).write_text("{")
+            rewritten.append(1)
+
+    with monkeypatch.context() as hook:
+        hook.setattr(bg, "_lock", lambda fd: None)
+        hook.setattr(os, "rename", rewritten_after_the_claim)
+        assert bg.cleanup_root(root) == "MARKER_INVALID"
+    assert rewritten and (root / bg._MARKER_NAME).read_text() == "{" and not claimed(root.parent)
+
+def test_without_flock_a_claimer_interrupted_right_after_the_claim_puts_it_back(root, monkeypatch):
+    real, fired = os.rename, []
+
+    def interrupted_after_the_claim(src, dst, **kw):
+        real(src, dst, **kw)
+        if not fired and str(dst).startswith(".gone-"):
+            fired.append(1)
+            raise KeyboardInterrupt
+
+    with monkeypatch.context() as hook:
+        hook.setattr(bg, "_lock", lambda fd: None)
+        hook.setattr(os, "rename", interrupted_after_the_claim)
+        with pytest.raises(KeyboardInterrupt):
+            bg.cleanup_root(root)
+    assert fired and (root / bg._MARKER_NAME).is_file() and not claimed(root.parent)
+    assert bg.cleanup_root(root) == "REMOVED"
+
+def test_without_flock_an_interrupted_recoverer_restores_the_marker_but_does_not_move_the_claim(root, monkeypatch):
+    held = root.parent / f".gone-{root.name}-{'a' * 16}"
+    root.rename(held)
+    with monkeypatch.context() as hook:
+        hook.setattr(bg, "_lock", lambda fd: None)
+        fired = fail_the_final_rmdir(hook, "interrupt, late entry", root.parent)  # something is left, so a mover would rename it
+        with pytest.raises(KeyboardInterrupt):
+            bg.cleanup_root(root)
+    assert fired and not root.exists() and claimed(root.parent) == [held]  # only the call that made a claim may move it here
+    assert (held / bg._MARKER_NAME).is_file() and (held / "late.txt").is_file()
+    assert bg.cleanup_root(root) == "REMOVED" and not held.exists() and not set_asides(root.parent)
+
+
 # --- C4c: the help text a caller reads ---
 
 def test_cleanup_help_shows_the_exit_codes_and_the_retry_rule(capsys):

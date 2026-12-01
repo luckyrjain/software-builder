@@ -1626,9 +1626,9 @@ def cleanup_root(root: str | os.PathLike) -> str:
     is `OWNER_ALIVE`); unseal (no export entry bound: a legal root holds two exports and venvs), removal (marker LAST) and the
     final `rmdir` use that descriptor, never a path (the `rmdir`: the name under the parent's descriptor, its identity re-checked just
     before), so a same-user process that renames the claimed directory aside and plants a symlink cannot steer a delete (the contents
-    still go, the verdict is `ROOT_CHANGED`). Anything left: renamed back, `REMOVE_FAILED`, and a retry finds the marker (when it
-    does not, see **Needs a human**). `ROOT_CHANGED` only for a root that EXISTS with another identity. Never a name
-    pattern.
+    still go, the verdict is `ROOT_CHANGED`). Anything left: `REMOVE_FAILED`, renamed back where that works, and a retry normally
+    finds the marker (for a refusal that persists, with or without the marker, see **Needs a human**). `ROOT_CHANGED` only for a
+    root that EXISTS with another identity. Never a name pattern.
 
     **The last step.** The marker is not unlinked in place. It is renamed into the fixed parent as `.marker-<root>-<64 random bits>`
     (`_set_marker_aside`); then the empty directory is removed, then that file is unlinked. So the file normally outlives its
@@ -1641,8 +1641,8 @@ def cleanup_root(root: str | os.PathLike) -> str:
 
     SIGINT, SIGTERM and SIGHUP (the CLI makes them `KeyboardInterrupt`, SIGINT even when it was inherited as ignored: on purpose) put the
     tree back (a recoverer without a real lock leaves it under its claim name), marker included even when the interrupt lands after
-    the marker left it, so the next call can be `REMOVED` (`ABSENT` when the directory was already gone; for a marker that did not
-    get back, see **Needs a human**). The
+    the marker left it, so the next call can be `REMOVED` (`ABSENT` when the directory was already gone). For a refusal that
+    persists (a marker that did not get back is one cause), see **Needs a human**. The
     interrupted CLI exits 1 with EMPTY stdout ("exit 1 and no code" means retry). A cleanup killed by SIGKILL or power loss
     after the claim leaves `.gone-<root>-<hex>` (maybe half removed or sealed), as does a refusal below. **Ownership rule: lock
     first, rename second, put back only under the lock you hold.** The root is opened (mode repaired to `u+rwx`) and its exclusive
@@ -1656,25 +1656,41 @@ def cleanup_root(root: str | os.PathLike) -> str:
     ours, not a link; the name only narrows the search; an empty marker-less one is just removed) and answers `REMOVED`, or the
     refusal for one it could not finish.
 
-    **Needs a human** (later calls keep refusing until the directory is repaired or deleted by hand). What you see, and the answer:
-    - `.gone-<root>-<16 hex>`, non-empty, nothing at `.bench-root.json`: `MARKER_MISSING`. (An empty one is not stuck.)
+    **Needs a human** (later calls keep refusing until someone repairs or removes something by hand). This section does NOT list
+    every stuck state. For any other persistent refusal, the starting point is the reason on stderr (the CLI prints one for
+    `REMOVE_FAILED` only; for another code, start from the code), and nothing should be deleted without checking it first.
+
+    States without a valid marker. What you see, and the answer:
+    - `.gone-<root>-<16 hex>`, non-empty, nothing at `.bench-root.json`: `MARKER_MISSING`. (An empty one is not stuck for lack of
+      a marker.)
     - the ROOT name, nothing at `.bench-root.json`, empty or not: `MARKER_MISSING`.
     - either name, no valid marker in what is at `.bench-root.json`: `MARKER_INVALID` (wrong content, FIFO, directory),
       `MARKER_MISSING` (symlink, unreadable file) or `REMOVE_FAILED` (socket; this can move a claim to the ROOT name).
-    Repair while nothing uses the directory or `<root>` (cleanup deletes everything inside) and no cleanup of `<root>` runs
+    Repair these while nothing uses the directory or `<root>` (cleanup deletes everything inside) and no cleanup of `<root>` runs
     (without `flock`, a running one can cause a passing `MARKER_MISSING`). Remove what is at `.bench-root.json` (the entry itself,
     not what it links to). If the fixed parent has `.marker-<root>-<16 hex>` files, rename one to that path. Match the whole name;
     it must be a regular file whose JSON `root` is `<root>`. It does not say which directory it came from, and any valid one with
     a dead `pid` is accepted, so of several take the newest `created` (cleanup then checks the latest owner among them). With
     none, write `{"kind": "software-builder-bench-root", "version": 1, "pid": <not running>, "created": <epoch seconds, now>,
     "root": "<root>"}` there. Then call `cleanup_root(<root>)` until `ABSENT` (claims wait while the root name is taken).
-    Example causes, NOT a complete list: a late entry keeps the claim non-empty while the marker is set aside, and SIGKILL, power
-    loss, a restore that keeps raising or interrupts in every remaining `_put_back` stop the move back; the set-aside file of such
-    a claim is removed or replaced first; without `flock`, another cleaner puts the non-empty claim at the ROOT name while this one
+    Example causes of these, NOT a complete list: a late entry keeps the claim non-empty while the marker is set aside, and
+    SIGKILL, power loss, a restore that keeps raising or interrupts in every remaining `_put_back` stop the move back; the
+    set-aside file of such a claim is removed or replaced first; without `flock`, another cleaner puts the non-empty claim at the ROOT name while this one
     holds the marker aside, and this one is killed, loses power or never restores it; the marker stops being a regular file after
     it was read (`REMOVE_FAILED` first).
     Other set-aside files are harmless litter (no later call reads, selects or removes one): delete them by hand while no cleanup
     of `<root>` runs. One call can leave several (each time it works on a claim, at most one).
+
+    Two more states, each with its own repair:
+    - The marker is valid and can be read and its owner is dead, but something (for example the macOS immutable flag,
+      `chflags uchg`) keeps an entry or the directory from being removed or renamed, or the directory from being opened:
+      `REMOVE_FAILED` with the reason on stderr, not the "locked by another process" text. The directory may be at the ROOT name
+      (a call can move a claim there) or under a claim name (for example when it cannot be opened). The reason says what failed
+      (an OS error, or a count of entries and the first top-level name) and need not name the cause. Repair: find and remove the
+      cause (look at flags, permissions, ownership and the mount), then call `cleanup_root(<root>)` until `ABSENT`.
+    - A non-directory (a file or a symlink) at the ROOT name while a `.gone-<root>-<16 hex>` leftover exists: every call answers
+      `NOT_A_DIRECTORY`, and the leftover is not examined. Repair: after checking what it is, remove that entry itself (never a
+      symlink's target), then call `cleanup_root(<root>)` again.
 
     `RETRY` (internal) means "look again": for example a claim vanished or was put back while this call waited or worked on it, or
     the root name exists again after an empty scan. `cleanup_root` looks again (up to 3 times, then `REMOVE_FAILED`) and never
