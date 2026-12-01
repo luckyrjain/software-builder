@@ -936,7 +936,7 @@ def test_fingerprint_limits_are_errors_not_skips(tmp_path):
 
 # --- interpreter_pin and the pyvenv.cfg parser (T2b1b) ---
 # The fixture interpreter is a fake shell script, so most rows pass ``probe=`` (the injectable start-up probe). The default probe runs
-# ``<bin>/python -I -S`` and is exercised against the machine's real python in a real venv created in the test.
+# ``<bin>/python -I -S -B`` and is exercised against the machine's real python in a real venv created in the test.
 
 def _stub_probe(prefix: Path, base_prefix=None, os_file=None):
     real = os.path.realpath(prefix)
@@ -1077,15 +1077,15 @@ def test_default_probe_runs_the_real_interpreter_isolated(tmp_path):
     (site / "sitecustomize.py").write_text(f"open({str(marker)!r}, 'w').write('x')\n")
     pin = bg.interpreter_pin(root / "bin")
     assert pin.real_python == os.path.realpath(root / "bin" / "python") and len(pin.sha256) == 64
-    assert not marker.exists(), "the probe must run with -I -S: no .pth, no sitecustomize"
+    assert not marker.exists(), "the probe must run with -S: no .pth, no sitecustomize"
     assert pin.sha256 == bg.interpreter_pin(root / "bin").sha256
 
 
 def _script_interpreter(env, *, lines, body=""):
-    """Make the fake interpreter a script that answers the start-up probe: it insists on `-I -S -c` and on a clean environment, then prints
+    """Make the fake interpreter a script that answers the start-up probe: it insists on `-I -S -B -c` and on a clean environment, then prints
     ``lines`` (the three probe values) after the optional shell ``body``."""
     exe = env.prefix / "bin" / PYX
-    exe.write_text('#!/bin/sh\n[ "$1" = -I ] && [ "$2" = -S ] && [ "$3" = -c ] && [ -n "$4" ] || exit 3\n[ -z "${SB_PROBE_SECRET+x}" ] || exit 4\n'
+    exe.write_text('#!/bin/sh\n[ "$1" = -I ] && [ "$2" = -S ] && [ "$3" = -B ] && [ "$4" = -c ] && [ -n "$5" ] || exit 3\n[ -z "${SB_PROBE_SECRET+x}" ] || exit 4\n'
                    + body + "".join(f"printf '%s\\n' '{line}'\n" for line in lines))
     exe.chmod(0o755)
 
@@ -1113,6 +1113,14 @@ def test_default_probe_plumbing_with_a_script_interpreter(pin_env, monkeypatch):
     with pytest.raises(bg.BenchmarkGateError) as e:
         bg.interpreter_pin(pin_env.bin)
     assert _code(e) == "VENV_NOT_ISOLATED"
+
+
+@posix_only
+def test_default_probe_writes_no_bytecode(monkeypatch):
+    # `-I` ignores PYTHONDONTWRITEBYTECODE, so only the command line can stop the probe adding `.pyc` files to the stdlib the pin hashes
+    monkeypatch.setattr(bg, "_PROBE_CODE", "import sys;print(int(sys.flags.dont_write_bytecode),sys.flags.isolated,sys.flags.no_site)")
+    env = bg._probe_env(os.path.dirname(sys.executable))
+    assert bg._startup_probe(sys.executable, env).split() == ["1", "1", "1"]
 
 
 @posix_only

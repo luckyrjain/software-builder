@@ -84,7 +84,7 @@ exports is keyed on (reason, stage, detail), not on the reason alone, and two co
 (the other rows are in spec 2.3). Tamper signals: ``ISOLATION_REJECTED``/``EXPORT_CHANGED`` at stage ``ran`` is also what the spawn guard gives when a directory was replaced before a spawn (no measured fields): a human matter, never retried.
 
 The Orchestrator's wait is a provisioning-side budget and is NOT enforced by any deadline inside ``compare``: at least the gate cap (1800 s of
-child time) plus the hashing plus 300 s x the git invocations ``compare`` opens plus up to ~20 s per interpreter probe (``python -I -S``, a
+child time) plus the hashing plus 300 s x the git invocations ``compare`` opens plus up to ~20 s per interpreter probe (``python -I -S -B``, a
 child that runs before any benchmark child: steps 4, 9 and 12; spec 2.2 and 9.12 say the same). ``_GIT_TIMEOUT_SECONDS`` (300 s) bounds EACH git invocation, and ``compare``
 opens at least nine git contexts (``is_ancestor``, ``diff_checks``, ``_benchmark_origin`` at step 7, and ``verify_export_against_commit`` per
 side at steps 4, 9 and 12), several invocations each; a slow repository can therefore exceed any fixed allowance.
@@ -3592,10 +3592,11 @@ def _probe_env(bin_path: str) -> dict[str, str]:
 
 
 def _startup_probe(python: str, env: dict[str, str]) -> str:
-    """Run `python -I -S -c <_PROBE_CODE>` (no shell, no `.pth`, no `sitecustomize`, no user site: only the interpreter binary runs) and
-    return its stdout. Output is read up to a cap, the run is killed after `_PROBE_TIMEOUT`; any failure is `VENV_NOT_ISOLATED`."""
+    """Run `python -I -S -B -c <_PROBE_CODE>` (no shell, no `.pth`, no `sitecustomize`, no user site: only the interpreter binary runs) and
+    return its stdout. `-B` because `-I` ignores `env`'s `PYTHONDONTWRITEBYTECODE`: without it the probe's own imports could add `.pyc` files
+    to the stdlib that the interpreter pin hashes. Output is read up to a cap, the run is killed after `_PROBE_TIMEOUT`; any failure is `VENV_NOT_ISOLATED`."""
     try:
-        proc = subprocess.Popen([python, "-I", "-S", "-c", _PROBE_CODE], env=env, cwd="/", stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        proc = subprocess.Popen([python, "-I", "-S", "-B", "-c", _PROBE_CODE], env=env, cwd="/", stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL, close_fds=True, shell=False)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         raise BenchmarkGateError("VENV_NOT_ISOLATED", f"the interpreter does not start: {escape_diagnostic(str(exc), 120)}") from exc
@@ -5718,7 +5719,7 @@ def _compare_checks(gate: object, repo: object, base: Side, head: Side, *, attem
                     load_probe: Callable[[], tuple] | None, order_salt: object, interpreter_of: Callable[[str], InterpreterPin] | None,
                     run: _Run) -> _Checked:
     """Steps 1 to 6 of the pipeline. Returns what they learned, raises `_Verdict` for a result and `BenchmarkGateError` for a caller or
-    harness fault. Nothing here starts a BENCHMARK child, seals an export or writes inside one. It does run the interpreter probe (``python -I -S``,
+    harness fault. Nothing here starts a BENCHMARK child, seals an export or writes inside one. It does run the interpreter probe (``python -I -S -B``,
     `_startup_probe`, up to ~20 s each) which IS a child (steps 4, 9 and 12), before the sealed runs; the wait floor counts it."""
     # 1: every argument is validated before anything is touched
     _check_side_argument(base, "base")

@@ -28,7 +28,7 @@ I1 to I10** (after the code existed). Commit names use "round N" for implementat
   contract of C4e, and records the rest as residuals.
 - rev 7 (D6, the last allowed; applied without a further round): `dependency_parity` became a full site-packages **inventory** (every file hash-verified
   or allowlisted, no symlinks, no bytecode, one exempt editable dist limited to its own names with its finder mapping parsed and confined to the export);
-  the interpreter pin gained a **start-up probe** (`python -I -S`) because CPython finds the stdlib from `pyvenv.cfg` `home`; error codes of the
+  the interpreter pin gained a **start-up probe** (`python -I -S -B`) because CPython finds the stdlib from `pyvenv.cfg` `home`; error codes of the
   interpreter helper named; `pyvenv.cfg` in the baseline fingerprint; `interpreter_writable=n/a`; the editable-finder, bytecode and `.egg-link`
   residuals settled; minors from the Software Architect (CLEAN) applied. Open risk accepted knowingly: no seventh review round.
 
@@ -134,7 +134,7 @@ seed bytes unchanged; a given salt is appended as a fifth `\0`-joined field); in
 `os.urandom(8).hex()`, and the result records the salt used. Salt validation (lowercase hex, 1 to 64 chars, else `MEASURE_ARGS_INVALID`) happens at
 step 1. Helpers: `_compare_checks` (steps 1 to 6), `_compare_prepare` (7 to 9; frozen `_Prepared`), `_compare_runs` (10 to 13). `_Verdict` subclasses
 `Exception` only. All in `benchmark_gate.py`, so `harness_sha256` covers it. The 1800 s gate cap budgets child time only; `is_ancestor` and
-`diff_checks` (up to 300 s each) and the hashing sit outside it, so the Orchestrator's wait is at least `cap + hashing + 300 s x (the git invocations `compare` opens, at least nine contexts)` plus up to ~20 s per interpreter probe (`python -I -S`, `_startup_probe`, a child that runs before the sealed runs at steps 4, 9 and 12): `is_ancestor`, `diff_checks`, the benchmark-origin read at step 7 and `verify_export_against_commit` per side at steps 4, 9 and 12, several invocations each (the module docstring says the same). The floor is a lower bound, not a deadline.
+`diff_checks` (up to 300 s each) and the hashing sit outside it, so the Orchestrator's wait is at least `cap + hashing + 300 s x (the git invocations `compare` opens, at least nine contexts)` plus up to ~20 s per interpreter probe (`python -I -S -B`, `_startup_probe`, a child that runs before the sealed runs at steps 4, 9 and 12): `is_ancestor`, `diff_checks`, the benchmark-origin read at step 7 and `verify_export_against_commit` per side at steps 4, 9 and 12, several invocations each (the module docstring says the same). The floor is a lower bound, not a deadline.
 
 ### 2.3 Vocabularies (module constants, each pinned by an exact-contents test)
 - `COMPARE_RESULT_OF_REASON: dict[str, str]`, one entry per reason: REJECTED: `GATE_REJECTED`, `ISOLATION_REJECTED`, `PROTECTED_PATH_CHANGED`,
@@ -178,7 +178,7 @@ C4e keys the retry on the two constants (`COMPARE_RETRYABLE_AUTOMATIC` may be re
 retries give a bimodal head repeated draws). Fresh exports means a fresh head-first provisioning (2.5).
 
 ### 2.4 Pipeline
-No BENCHMARK child runs before step 10, but the interpreter probe (`python -I -S`, `_startup_probe`, up to ~20 s each, at steps 4, 9 and 12) IS a child that runs before the sealed runs; the wait floor (2.2) counts it.
+No BENCHMARK child runs before step 10, but the interpreter probe (`python -I -S -B`, `_startup_probe`, up to ~20 s each, at steps 4, 9 and 12) IS a child that runs before the sealed runs; the wait floor (2.2) counts it.
 
 | # | Step | Ends with |
 |---|---|---|
@@ -214,9 +214,10 @@ lines (UTF-8, non-ASCII allowed: a user home may contain it; the `command` key a
 version is `version` or `version_info` (first two components), cross-checked with the `python3.X` basename of the realpath binary when it has one.
 `home` is checked **by file**: `realpath(join(home, name)) == realpath(<bin>/python)` where `name` is the basename of the venv python's first
 symlink hop (else `python`), which holds for Homebrew, uv and Xcode CLT layouts. **A start-up probe then confirms what CPython actually loads**: per
-side, `<bin>/python -I -S -c 'import os,sys;print(os.path.realpath(sys.base_prefix), os.path.realpath(os.__file__),
+side, `<bin>/python -I -S -B -c 'import os,sys;print(os.path.realpath(sys.base_prefix), os.path.realpath(os.__file__),
 os.path.realpath(sys.base_exec_prefix))'` with the side's clean environment (`-I -S`: no `.pth`, no `sitecustomize`, no user site, so no head code
-runs; only the pinned interpreter binary does). `base_prefix` must equal the pinned `prefix` and `os.__file__` must lie under the pinned stdlib, else
+runs; only the pinned interpreter binary does. `-B`: `-I` ignores `PYTHONDONTWRITEBYTECODE`, so without it the probe itself could write `.pyc`
+files into the hashed stdlib). `base_prefix` must equal the pinned `prefix` and `os.__file__` must lie under the pinned stdlib, else
 the venv's `home` was redirected (`INTERPRETER_DIFFERS`). The `pyvenv.cfg` sha256 also goes into the baseline fingerprint (step 9). Both sides must
 resolve to the same real interpreter (compared by `compare` from the two `real_python` values, outside the `interpreter_of` seam), outside both venvs
 and both exports (`--copies` venvs are unsupported: `INTERPRETER_DIFFERS`). `prefix = dirname(dirname(realpath(python)))`; the stdlib is the first
