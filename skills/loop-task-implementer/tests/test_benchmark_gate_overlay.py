@@ -1512,8 +1512,15 @@ class _BytesPath:
         return self.value
 
 
-@pytest.mark.parametrize("bad", [_LyingStr("/x"), _HostilePath(), _BytesPath(3)])
-def test_hostile_root_arguments_are_coded_refusals(pair, bad):
+# Factories, not instances: pytest >= 9.2 calls len() on parametrize values while collecting, which
+# would trip _LyingStr's hostile __len__ at import time instead of inside the test.
+@pytest.mark.parametrize(
+    "make_bad",
+    [lambda: _LyingStr("/x"), _HostilePath, lambda: _BytesPath(3)],
+    ids=["lying-str", "hostile-path", "bytes-path"],
+)
+def test_hostile_root_arguments_are_coded_refusals(pair, make_bad):
+    bad = make_bad()
     with pytest.raises(Err) as info:
         bg.hash_tree(bad)
     assert info.value.code == "TREE_UNREADABLE"
@@ -2277,8 +2284,13 @@ def test_export_commit_environmental_errnos_propagate(pair, monkeypatch, err):
 
 # --- round 4 review: seal arguments, interrupt handling, closes, untracked creations, classification, repo_top_levels, import-time digest ---
 
-@pytest.mark.parametrize("bad", ["", None, 5, b"", _HostilePath(), _LyingStr("/x")])
-def test_seal_and_unseal_refuse_an_empty_or_hostile_root_instead_of_touching_the_working_directory(pair, tmp_path, monkeypatch, bad):
+@pytest.mark.parametrize(
+    "make_bad",
+    [lambda: "", lambda: None, lambda: 5, lambda: b"", _HostilePath, lambda: _LyingStr("/x")],
+    ids=["empty-str", "none", "int", "empty-bytes", "hostile-path", "lying-str"],
+)
+def test_seal_and_unseal_refuse_an_empty_or_hostile_root_instead_of_touching_the_working_directory(pair, tmp_path, monkeypatch, make_bad):
+    bad = make_bad()
     victim = tmp_path / "cwd"
     (victim / "sub").mkdir(parents=True)
     (victim / "sub" / "f").write_text("x")
