@@ -1,8 +1,8 @@
 """Tests for `classify_performance_finding` (performance-review -> loop-task-implementer handoff, C4e).
 
 Binding spec: `docs/superpowers/specs/2026-12-02-c4e-classifier-and-handoff-docs-design.md` (section 2.2
-rules a to o, section 4.1 test table). This file holds the rules, vocabulary and gate-snapshot tests; the
-loader hardening, lock, re-entry and subprocess tests are added by the next task.
+rules a to o, section 4.1 test table). This file holds the rules, vocabulary and gate-snapshot tests and the
+loader tests (failure handling, lock, re-entry, source-only load; the process-level ones run in children).
 
 The single most important property under test: the function fails CLOSED toward `NOT_QUALIFYING` on every
 odd input and never raises (except `KeyboardInterrupt` and `GeneratorExit`).
@@ -10,9 +10,14 @@ odd input and never raises (except `KeyboardInterrupt` and `GeneratorExit`).
 
 from __future__ import annotations
 
+import ast
 import copy
 import importlib.util
+import json
+import os
 import re
+import shutil
+import subprocess
 import sys
 import types
 import unicodedata
@@ -692,3 +697,373 @@ def test_vocabularies_are_pinned_exactly():  # C32
     assert mod._MAX_GATE_LIST_ITEMS == 4
     assert mod._MAX_GATE_INT_ABS == 2**63
     assert mod._SIBLING_MODULE_NAME == "_classify_performance_finding_benchmark_gate"
+
+
+# --------------------------------------------------------------------------------------------------
+# C25 to C29, C31, C33 to C36: sibling load, failure handling, lock, re-entry, source-only
+# --------------------------------------------------------------------------------------------------
+
+_SIB = "_classify_performance_finding_benchmark_gate"
+_CLASSIFIER_SRC = _SCRIPTS / "classify_performance_finding.py"
+_REAL_GATE_SRC = _SCRIPTS / "benchmark_gate.py"
+_FAKE_VALIDATOR = "def validate_benchmark_gate(gate):\n    return ({}, 'OK')\n"
+_CHILD_TIMEOUT = 90  # generous: the machine is shared; no test asserts a duration
+
+# Shared child prelude: loads the classifier copy under the pinned name, registered BEFORE exec_module.
+_PRELUDE = """
+import importlib.util, json, sys
+from pathlib import Path
+D = Path(sys.argv[1])
+A = json.loads(sys.argv[2])
+NAME = "classify_performance_finding_under_test"
+SIB = "_classify_performance_finding_benchmark_gate"
+
+def load_classifier():
+    spec = importlib.util.spec_from_file_location(NAME, D / "classify_performance_finding.py")
+    m = importlib.util.module_from_spec(spec)
+    sys.modules[NAME] = m
+    spec.loader.exec_module(m)
+    return m
+
+def classify(m, **over):
+    a = dict(verdict=A["verdict"], area=A["area"], finding_text=A["text"], benchmark_gate=A["gate"],
+             reviewed_content_is_in_flight_task=False)
+    a.update(over)
+    return m.classify_performance_finding(**a)
+"""
+
+_ARGS = json.dumps({"verdict": V, "area": "N+1", "text": "per row query", "gate": GATE})
+
+
+def _run_child(body, directory, *extra, flags=("-I", "-B"), env=None):
+    """Run PRELUDE + body in a child `sys.executable` (never `python3` from PATH); last stdout line is JSON."""
+    result = subprocess.run(
+        [sys.executable, *flags, "-c", _PRELUDE + body, str(directory), _ARGS, *map(str, extra)],
+        capture_output=True,
+        text=True,
+        timeout=_CHILD_TIMEOUT,
+        cwd=str(directory),
+        env=env,
+    )
+    return result
+
+
+def _last_json(result):
+    lines = [ln for ln in result.stdout.splitlines() if ln.strip()]
+    assert lines, f"no output; rc={result.returncode} stderr={result.stderr[-2000:]}"
+    return json.loads(lines[-1])
+
+
+def _classifier_copy(tmp_path, sibling_source=None, real_sibling=False):
+    shutil.copyfile(_CLASSIFIER_SRC, tmp_path / "classify_performance_finding.py")
+    if sibling_source is not None:
+        (tmp_path / "benchmark_gate.py").write_text(sibling_source, encoding="utf-8")
+    elif real_sibling:
+        shutil.copyfile(_REAL_GATE_SRC, tmp_path / "benchmark_gate.py")
+    return tmp_path
+
+
+@pytest.fixture
+def clean_sibling_state(monkeypatch):
+    """No cached sibling and no registered sibling name before and after; restores both on teardown."""
+    monkeypatch.setattr(mod, "_gate_module", None)
+    monkeypatch.delitem(sys.modules, _SIB, raising=False)
+    yield
+    sys.modules.pop(_SIB, None)
+
+
+def _substitute_sibling(monkeypatch, path):
+    monkeypatch.setattr(mod, "_sibling_path", lambda: path)
+
+
+@pytest.mark.parametrize(
+    "source",
+    ["import sys\nsys.exit(3)\n", "raise SystemExit\n", "raise ValueError('boom')\n"],
+    ids=["sys_exit_3", "raise_system_exit", "raise_value_error"],
+)
+def test_sibling_base_exceptions_are_verdicts_except_keyboard_interrupt_and_generator_exit(  # C25
+    tmp_path, monkeypatch, clean_sibling_state, source
+):
+    sibling = tmp_path / "benchmark_gate.py"
+    sibling.write_text(source, encoding="utf-8")
+    _substitute_sibling(monkeypatch, sibling)
+    assert classify() == NQ
+    assert _SIB not in sys.modules
+    assert mod._gate_module is None
+    assert mod._loading is False
+
+
+@pytest.mark.parametrize(
+    ("source", "exc"),
+    [("raise KeyboardInterrupt\n", KeyboardInterrupt), ("raise GeneratorExit\n", GeneratorExit)],
+    ids=["keyboard_interrupt", "generator_exit"],
+)
+def test_sibling_interrupts_propagate_and_leave_no_state(  # C25
+    tmp_path, monkeypatch, clean_sibling_state, source, exc
+):
+    sibling = tmp_path / "benchmark_gate.py"
+    sibling.write_text(source, encoding="utf-8")
+    _substitute_sibling(monkeypatch, sibling)
+    with pytest.raises(exc):
+        classify()
+    assert _SIB not in sys.modules
+    assert mod._gate_module is None
+    assert mod._loading is False
+
+
+def test_import_failure_when_copied_alone_to_a_temp_directory(tmp_path):  # C26
+    directory = _classifier_copy(tmp_path)  # no sibling at all
+    assert not (directory / "benchmark_gate.py").exists()
+    result = _run_child(
+        "m = load_classifier()\nprint(json.dumps({'answer': classify(m), 'registered': SIB in sys.modules}))\n",
+        directory,
+    )
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert _last_json(result) == {"answer": NQ, "registered": False}
+
+
+_BROKEN_SIBLINGS = {
+    "raises": "raise RuntimeError('broken sibling')\n",
+    "sys_exit": "import sys\nsys.exit(3)\n",
+    "syntax_error": "def broken(:\n",
+    "missing_validator": "OTHER = 1\n",
+    "non_callable_validator": "validate_benchmark_gate = 5\n",
+}
+
+
+@pytest.mark.parametrize("variant", sorted(_BROKEN_SIBLINGS))
+def test_broken_sibling_variants_fail_closed_and_leave_no_module(tmp_path, variant):  # C27
+    directory = _classifier_copy(tmp_path, _BROKEN_SIBLINGS[variant])
+    result = _run_child(
+        "m = load_classifier()\n"
+        "print(json.dumps({'answer': classify(m), 'registered': SIB in sys.modules,"
+        " 'cached': m._gate_module is not None}))\n",
+        directory,
+    )
+    assert result.returncode == 0, result.stderr[-2000:]  # SystemExit must not kill the caller
+    assert _last_json(result) == {"answer": NQ, "registered": False, "cached": False}
+
+
+def test_a_working_fake_sibling_is_loaded_and_registered(tmp_path):  # C27 control (the loader works at all)
+    directory = _classifier_copy(tmp_path, _FAKE_VALIDATOR)
+    result = _run_child(
+        "m = load_classifier()\n"
+        "print(json.dumps({'answer': classify(m), 'registered': SIB in sys.modules,"
+        " 'cached': m._gate_module is not None}))\n",
+        directory,
+    )
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert _last_json(result) == {"answer": Q, "registered": True, "cached": True}
+
+
+def test_a_failed_load_is_not_cached_and_the_next_call_recovers(  # C28
+    tmp_path, monkeypatch, clean_sibling_state
+):
+    sibling = tmp_path / "benchmark_gate.py"
+    sibling.write_text("raise RuntimeError('broken sibling')\n", encoding="utf-8")
+    _substitute_sibling(monkeypatch, sibling)
+    assert classify() == NQ
+    assert mod._gate_module is None
+    assert _SIB not in sys.modules
+    # A _loading flag that a failed load did not clear would make every later call fail closed.
+    assert mod._loading is False
+    shutil.copyfile(_REAL_GATE_SRC, sibling)  # overwrite with the real file; the retry must succeed
+    assert classify() == Q
+    assert mod._gate_module is not None
+    assert classify(benchmark_gate={**GATE, "repeats": 7}) == NQ  # the real validator is the one in use
+
+
+def test_sibling_is_loaded_by_path_not_by_name(tmp_path):  # C29
+    skill = tmp_path / "skill"
+    decoy = tmp_path / "decoy"
+    skill.mkdir()
+    decoy.mkdir()
+    _classifier_copy(skill, real_sibling=True)
+    (decoy / "benchmark_gate.py").write_text(_FAKE_VALIDATOR, encoding="utf-8")  # accepts everything
+    body = (
+        "sys.path.insert(0, sys.argv[3])  # -I ignores PYTHONPATH, so the child plants the decoy itself\n"
+        "import benchmark_gate\n"
+        "assert Path(benchmark_gate.__file__).parent == Path(sys.argv[3]), benchmark_gate.__file__\n"
+        "m = load_classifier()\n"
+        "bad = dict(A['gate'], repeats=7)\n"
+        "print(json.dumps({'bad': classify(m, benchmark_gate=bad), 'good': classify(m)}))\n"
+    )
+    result = _run_child(body, skill, decoy)
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert _last_json(result) == {"bad": NQ, "good": Q}
+
+
+def test_module_imports_and_io_are_limited():  # C31
+    tree = ast.parse(_CLASSIFIER_SRC.read_text(encoding="utf-8"))
+    allowed = {
+        "__future__", "importlib.machinery", "importlib.util", "re", "sys", "threading", "unicodedata",
+        "pathlib", "typing",
+    }
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            imported.add(node.module)
+    assert imported <= allowed, imported - allowed
+    banned = {"open", "subprocess", "os", "eval", "exec"}
+    names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+    assert not (names & banned), names & banned
+
+    functions = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "_load_gate"]
+    assert len(functions) == 1
+
+    def clears_flag(stmt):
+        return (
+            isinstance(stmt, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "_loading" for t in stmt.targets)
+            and isinstance(stmt.value, ast.Constant)
+            and stmt.value.value is False
+        )
+
+    tries = [
+        n for n in ast.walk(functions[0])
+        if isinstance(n, ast.Try) and any(clears_flag(s) for s in n.finalbody)
+    ]
+    assert len(tries) == 1  # first, so the check below is not vacuous
+    first = tries[0].body[0]
+    assert isinstance(first, ast.Assign)
+    assert [t.id for t in first.targets if isinstance(t, ast.Name)] == ["_loading"]
+    assert isinstance(first.value, ast.Constant) and first.value.value is True
+
+
+def test_the_sibling_load_writes_no_bytecode(tmp_path):  # C33
+    directory = _classifier_copy(tmp_path, real_sibling=True)
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")}
+    body = (
+        "assert sys.flags.dont_write_bytecode == 0, sys.flags.dont_write_bytecode\n"
+        "assert sys.pycache_prefix is None, sys.pycache_prefix\n"
+        "sys.dont_write_bytecode = True   # only around the import of the classifier itself\n"
+        "m = load_classifier()\n"
+        "sys.dont_write_bytecode = False  # the sibling loads lazily, at call time\n"
+        "print(json.dumps({'answer': classify(m)}))\n"
+    )
+    result = _run_child(body, directory, flags=("-I",), env=env)  # no -B on purpose
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert _last_json(result) == {"answer": Q}  # the load really happened
+    assert not list(directory.rglob("__pycache__"))
+    assert not list(directory.rglob("*.pyc"))
+
+
+_MARKER_SIBLING = """
+import time
+with open(MARKER, "ab") as _f:
+    _f.write(b"x")
+time.sleep(0.3)
+def validate_benchmark_gate(gate):
+    return ({}, "OK")
+"""
+
+
+def test_concurrent_first_calls_load_the_sibling_once(tmp_path):  # C34
+    marker = tmp_path / "marker"
+    source = _MARKER_SIBLING.replace("MARKER", repr(str(marker)))
+    directory = _classifier_copy(tmp_path, source)
+    body = (
+        "import threading\n"
+        "m = load_classifier()\n"
+        "barrier = threading.Barrier(8, timeout=20)\n"
+        "answers = []\n"
+        "def work():\n"
+        "    barrier.wait()\n"
+        "    answers.append(classify(m))\n"
+        "threads = [threading.Thread(target=work, daemon=True) for _ in range(8)]\n"
+        "for t in threads: t.start()\n"
+        "for t in threads: t.join(30)\n"
+        "print(json.dumps({'answers': sorted(answers), 'cached': m._gate_module is not None}))\n"
+    )
+    result = _run_child(body, directory)
+    assert result.returncode == 0, result.stderr[-2000:]
+    out = _last_json(result)
+    assert marker.stat().st_size == 1  # the sibling body ran exactly once
+    assert out["answers"] == [Q] * 8  # a nullcontext lock fails seven threads closed
+    assert out["cached"] is True
+
+
+_PLANT_BODY = """
+import importlib.machinery, importlib.util, marshal, struct
+stub = D / "benchmark_gate.py"
+cache_dir = D / "__pycache__"
+cache_dir.mkdir(exist_ok=True)
+pyc = cache_dir / ("benchmark_gate." + sys.implementation.cache_tag + ".pyc")
+assert pyc.parent == D / "__pycache__"
+evil = "def validate_benchmark_gate(gate):\\n    return ({}, 'OK')\\n"
+code = marshal.dumps(compile(evil, str(stub), "exec"))
+magic = importlib.util.MAGIC_NUMBER
+st = stub.stat()
+hash_pyc = magic + struct.pack("<I", 0b01) + importlib.util.source_hash(stub.read_bytes()) + code
+stamp_pyc = magic + struct.pack("<III", 0, int(st.st_mtime) & 0xFFFFFFFF, st.st_size & 0xFFFFFFFF) + code
+m = load_classifier()
+shipped = m._SourceOnlyLoader
+phases = [
+    (importlib.machinery.SourceFileLoader, hash_pyc),
+    (importlib.machinery.SourceFileLoader, stamp_pyc),
+    (shipped, hash_pyc),
+    (shipped, stamp_pyc),
+]
+answers = []
+for loader_cls, data in phases:
+    m._gate_module = None                  # reset before EVERY load: a cached evil module would answer
+    sys.modules.pop(m._SIBLING_MODULE_NAME, None)
+    assert m._gate_module is None and m._SIBLING_MODULE_NAME not in sys.modules
+    m._SourceOnlyLoader = loader_cls
+    pyc.write_bytes(data)
+    answers.append(classify(m))
+print(json.dumps({"answers": answers}))
+"""
+
+
+def test_a_planted_bytecode_cache_cannot_replace_the_sibling_source(tmp_path):  # C35
+    stub = "def validate_benchmark_gate(gate):\n    return (None, 'GATE_MISSING')\n"
+    directory = _classifier_copy(tmp_path, stub)
+    result = _run_child(_PLANT_BODY, directory)
+    assert result.returncode == 0, result.stderr[-2000:]
+    # phases 1 and 2: the attack works with the stock loader (so the shipped loader is judged fairly);
+    # phases 3 and 4: the shipped source-only loader ignores both pyc kinds.
+    assert _last_json(result) == {"answers": [Q, Q, NQ, NQ]}
+
+
+_REENTRANT_SIBLING = """
+import sys
+with open(MARKER, "ab") as _f:
+    _f.write(b"x")
+INNER = sys.modules["classify_performance_finding_under_test"].classify_performance_finding(
+    VERDICT, AREA, TEXT, GATE, False)
+def validate_benchmark_gate(gate):
+    return ({}, "OK")
+"""
+
+
+def test_a_reentrant_call_is_a_verdict_not_a_deadlock(tmp_path):  # C36
+    marker = tmp_path / "marker"
+    source = (
+        _REENTRANT_SIBLING.replace("MARKER", repr(str(marker)))
+        .replace("VERDICT", repr(V))
+        .replace("AREA", repr("N+1"))
+        .replace("TEXT", repr("per row query"))
+        .replace("GATE", repr(GATE))
+    )
+    directory = _classifier_copy(tmp_path, source)
+    body = (
+        "import os, threading\n"
+        "m = load_classifier()\n"
+        "out = []\n"
+        "t = threading.Thread(target=lambda: out.append(classify(m)), daemon=True)\n"
+        "t.start()\n"
+        "t.join(10)  # hang guard: a plain Lock would deadlock here\n"
+        "gm = m._gate_module\n"
+        "print(json.dumps({'alive': t.is_alive(), 'outer': out[0] if out else None,"
+        " 'inner': getattr(gm, 'INNER', None), 'loading': m._loading}))\n"
+        "sys.stdout.flush()\n"
+        "os._exit(3 if t.is_alive() else 0)\n"
+    )
+    result = _run_child(body, directory)
+    assert result.returncode == 0, result.stderr[-2000:]
+    out = _last_json(result)
+    assert out == {"alive": False, "outer": Q, "inner": NQ, "loading": False}
+    assert marker.stat().st_size == 1  # the sibling body ran exactly once (no _loading guard re-runs it)

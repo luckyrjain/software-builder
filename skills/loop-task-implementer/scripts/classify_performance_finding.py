@@ -31,6 +31,7 @@ import importlib.machinery
 import importlib.util
 import re
 import sys
+import threading
 import unicodedata
 from pathlib import Path
 from typing import Literal
@@ -98,6 +99,12 @@ _SIBLING_MODULE_NAME = "_classify_performance_finding_benchmark_gate"
 
 _gate_module = None
 
+# Reentrant so that a signal handler (or the sibling's own module body) calling the classifier on the thread
+# that holds it cannot deadlock; `_loading` turns that re-entry into a refusal instead of a second load.
+# Not fork-safe: a child forked while another thread holds the lock inherits it locked (disclosed, K7).
+_load_lock = threading.RLock()
+_loading = False
+
 
 def _sibling_path() -> Path:
     # resolve() so that a symlinked install finds the sibling next to the real file.
@@ -116,25 +123,48 @@ class _SourceOnlyLoader(importlib.machinery.SourceFileLoader):
         return self.source_to_code(self.get_data(path), path)
 
     def set_data(self, path, data, *, _mode=0o666):
+        # Defence in depth: get_code never reaches the base class's cache writer.
         return None
 
 
 def _load_gate():
-    """Load the sibling ``benchmark_gate.py`` by path, source-only, once; return the cached module."""
-    global _gate_module
-    if _gate_module is not None:
-        return _gate_module
-    path = _sibling_path()
-    loader = _SourceOnlyLoader(_SIBLING_MODULE_NAME, str(path))
-    spec = importlib.util.spec_from_file_location(_SIBLING_MODULE_NAME, path, loader=loader)
-    if spec is None:
-        raise ImportError("cannot build a spec for the sibling benchmark_gate.py")
-    module = importlib.util.module_from_spec(spec)
-    # Registered before exec_module: the sibling defines NamedTuple classes that need it.
-    sys.modules[_SIBLING_MODULE_NAME] = module
-    loader.exec_module(module)
-    _gate_module = module
-    return module
+    """Load the sibling ``benchmark_gate.py`` by path, source-only, once; return the cached module.
+
+    A failed load is never cached (the next call retries) and leaves nothing in ``sys.modules``.
+    """
+    global _gate_module, _loading
+    module = _gate_module
+    if module is not None:
+        return module
+    with _load_lock:
+        module = _gate_module  # re-check: a thread that waited for the lock finds the work done
+        if module is not None:
+            return module
+        if _loading:
+            # Same-thread re-entry; raised before the try so the outer load is left untouched.
+            raise RuntimeError("re-entrant load of the sibling benchmark_gate.py")
+        try:
+            # First statement of the try: an interrupt between an assignment above it and the try
+            # could leave the flag stuck true and fail every later call closed.
+            _loading = True
+            path = _sibling_path()
+            loader = _SourceOnlyLoader(_SIBLING_MODULE_NAME, str(path))
+            spec = importlib.util.spec_from_file_location(_SIBLING_MODULE_NAME, path, loader=loader)
+            if spec is None:
+                raise ImportError("cannot build a spec for the sibling benchmark_gate.py")
+            module = importlib.util.module_from_spec(spec)
+            # Registered before exec_module: the sibling defines NamedTuple classes that need it.
+            sys.modules[_SIBLING_MODULE_NAME] = module
+            loader.exec_module(module)
+            if not callable(getattr(module, "validate_benchmark_gate", None)):
+                raise ImportError("the sibling benchmark_gate.py has no callable validate_benchmark_gate")
+            _gate_module = module  # only a fully loaded module is cached
+            return module
+        except BaseException:
+            sys.modules.pop(_SIBLING_MODULE_NAME, None)
+            raise
+        finally:
+            _loading = False
 
 
 def _token_hit(token: str) -> bool:
