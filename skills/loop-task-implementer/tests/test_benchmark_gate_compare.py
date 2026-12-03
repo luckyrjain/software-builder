@@ -3805,7 +3805,49 @@ def test_precedence_1_step12_beats_an_at_once_trace_result_and_its_detail_wins(b
     c = bcase
     result = _go(c, trace=TRACE_AT_ONCE[name], hook=_s12_edit, hook_on="trace")
     _ran(result, "ISOLATION_REJECTED", "EXPORT_CHANGED")  # also over the T3 spawn's NOT_PROVISIONED
-    assert result["kind"] is None and result["trace_fault"] is None
+    assert result["kind"] is None and (result["trace_mismatch_seen"], result["trace_fault"]) == \
+        {"T2": (False, None), "T3": (False, None), "T4": (False, "head"), "T6": (True, "head")}[name]  # the replaced ending's trace signals stay
+
+
+def _finding_won(result):
+    """The post-run finding's own result, reason, detail, stage (and kind): what the replaced ending carried does not change them."""
+    _ran(result, "ISOLATION_REJECTED", "EXPORT_CHANGED")
+    assert (result["result"], result["reason"], result["detail"], result["stage"], result["kind"]) == \
+        ("REJECTED", "ISOLATION_REJECTED", "EXPORT_CHANGED", "ran", None)
+
+
+def _t6(kind, side, trace=None):
+    return _err("TRACE_MISMATCH", kind, side, "trace", trace=trace)
+
+
+# name: (`_go` arguments, where the export is edited, expected trace_mismatch_seen, expected trace_fault)
+REPLACED_SIGNALS = {
+    "T4-head-failure": (dict(trace=TRACE_AT_ONCE["T4"]), "trace", False, "head"),
+    "pending-success": (dict(trace=PENDING), "measure", True, None),
+    "pending-measure-rejection": (dict(trace=PENDING, measure=_err("HEAD_NONZERO_EXIT", "nonzero", "head", "timed")), "measure", True, None),
+    "pending-measure-inconclusive": (dict(trace=PENDING, measure=_err("BASE_TIMEOUT", "timeout", "base", "timed")), "measure", True, None),
+    "T6-no_result-null-trace": (dict(trace=_t6("no_result", "head")), "trace", True, "head"),
+    "T6-plugin_failed-null-trace": (dict(trace=_t6("plugin_failed", "base")), "trace", True, "base"),
+    "T6-with-a-trace": (dict(trace=_t6("unavailable_one_side", "head", _seen("unavailable", "no_monitoring", "lines", 3))), "trace", True, None),
+}
+
+
+@posix_only
+@pytest.mark.parametrize("name", sorted(REPLACED_SIGNALS))
+def test_step12_keeps_the_trace_signals_of_the_ending_it_replaces(bcase, name):
+    kwargs, where, seen, fault = REPLACED_SIGNALS[name]
+    result = _go(bcase, hook=_s12_edit, hook_on=where, **kwargs)
+    _finding_won(result)
+    assert result["trace_mismatch_seen"] is seen and result["trace_fault"] == fault
+
+
+@posix_only
+def test_step12_keeps_a_pending_trace_mismatch_when_it_replaces_a_guard_ending(bcase, monkeypatch):
+    _guard_objecting_from_call(monkeypatch, 2)  # call 2 is the pre-measure guard
+    result = _go(bcase, trace=PENDING, hook=_s12_edit_file_only, hook_on="trace")
+    _finding_won(result)
+    assert bcase.calls[1] == []  # the guard ended it before the measurement
+    assert result["trace_mismatch_seen"] is True and result["trace_fault"] is None
 
 
 @posix_only

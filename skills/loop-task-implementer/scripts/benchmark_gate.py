@@ -6278,11 +6278,21 @@ def _compare_runs(prepared: _Prepared, repo: object, base: Side, head: Side, che
                     ending = mapped
         if ending is not None and pending is not None:  # a trace mismatch still pending when the measurement ended it: say so (an ending before the measurement had none pending)
             ending.extra["trace_mismatch_seen"] = True
-    # 12: beats everything but a raise. Note for C4e: when a step-12 finding beats a pending `counts_differ` (or an ending that carried
-    # `trace_mismatch_seen`), the result is the finding's and `trace_mismatch_seen` STAYS False (spec 2.7 item 3 sets it only on a result that the
-    # measure or a guard ended); the pending mismatch is still visible in `trace`.
+    # 12: beats everything but a raise. A step-12 finding keeps its own result, reason, detail and stage, but carries the trace signals of what it
+    # replaces: `trace_mismatch_seen` for a pending `counts_differ` (an ending that carried the flag had one pending) or a replaced
+    # `TRACE_MISMATCH` ending, whatever its `trace`; the replaced ending's `trace_fault`; and for a replaced `TRACE_MISMATCH` with no `trace`,
+    # `trace_fault` = its `side`.
     finding = _post_run_check(prepared, repo, base, head, interpreter_of=interpreter_of)
     if finding is not None:
+        mismatched = ending is not None and ending.reason == "TRACE_MISMATCH"
+        if pending is not None or mismatched:
+            finding.extra["trace_mismatch_seen"] = True
+        if ending is not None:
+            fault = ending.extra.get("trace_fault")
+            if mismatched and trace is None and ending.extra.get("side") in ("base", "head"):
+                fault = ending.extra["side"]
+            if fault is not None:
+                finding.extra["trace_fault"] = fault
         raise finding
     if ending is not None:
         raise ending
