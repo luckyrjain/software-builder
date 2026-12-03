@@ -457,8 +457,8 @@ def test_doc_carries_the_parent_envelope_lint_and_completion_requirements():  # 
         ("## Disclosed residuals", "an uppercase version suffix on a short stem, `useAESV2`"),
         (
             "## Gate-result outcome table",
-            "A finding of the post-run check replaces the ending, so that result sets neither `trace_fault` nor a "
-            "pending `trace_mismatch_seen`: read `trace`.",
+            "A result of the post-run check (`ISOLATION_REJECTED` or `EXPORT_REJECTED` at stage `ran`) replaces the "
+            "ending, so that result sets neither `trace_fault` nor a pending `trace_mismatch_seen`: read `trace`.",
         ),
         (
             "## Gate-result outcome table",

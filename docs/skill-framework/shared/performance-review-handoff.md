@@ -313,9 +313,10 @@ Notes:
 - A trace fault maps by side. A result with `trace_fault` set, or `trace_mismatch_seen` true, is also shown to a
   human as a review signal, whatever its row says (a head that crashes only in the trace run is evidence that it
   detects the trace). C4f wires this signal.
-- A finding of the post-run check replaces the ending, so that result sets neither `trace_fault` nor a pending
-  `trace_mismatch_seen`: read `trace`. A pending count mismatch is still visible there; a trace run that failed on
-  one side leaves `trace` null, and that result does not record the fault.
+- A result of the post-run check (`ISOLATION_REJECTED` or `EXPORT_REJECTED` at stage `ran`) replaces the ending,
+  so that result sets neither `trace_fault` nor a pending `trace_mismatch_seen`: read `trace`. A pending count
+  mismatch is still visible there; a trace run that failed on one side leaves `trace` null, and that result does
+  not record the fault.
 - `INCONCLUSIVE` is deliberately never blocking: the Builder cannot fix host noise, and a block would burn the
   dirty-review budget.
 
