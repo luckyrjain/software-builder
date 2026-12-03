@@ -126,7 +126,7 @@ All 16 fields are addressed individually:
 | `repo_root` | **Caller-supplied** — the repository the Orchestrator is already operating in, never derived from RCA text. |
 | `target` | Discovered best-effort (see §Target-discovery rule), passed through `validate_task_target`; on `None`, service-name-only. |
 | `level_hint` | Same default as any legacy-envelope task. |
-| `specialist_inputs` | Carries `incident_rca_origin: true` (the origin marker, and the key Reviewer condition 9 gates on); `incident_window` (the RCA's own `from`/`to`); `incident_report_ref` (a path, link or ID for the RCA report — the by-reference citation); and `preventive_action_id` (see below). |
+| `specialist_inputs` | Carries `incident_rca_origin: true` (the origin marker, and a key Reviewer condition 9 gates on; the origin set is the one `reviewer.md` condition 9 declares); `incident_window` (the RCA's own `from`/`to`); `incident_report_ref` (a path, link or ID for the RCA report — the by-reference citation); and `preventive_action_id` (see below). |
 | `test_framework_hint` | Left to whoever authors the handoff to discover per the repo's own build tooling: the `Makefile`'s `test` target, `package.json`'s `scripts.test`, `pytest.ini`/`pyproject.toml`'s test configuration, `tox.ini`, then CI config for an explicit test-invocation line. A hint for the Builder only; it is **not** copied into `regression_gate`. |
 | `run_tests` | `true` — "each PR keeps tests green" is enforced by this skill's own existing, unmodified completion-gate discipline. |
 | `deadline` | Same default as any legacy-envelope task, unchanged (one of the 3 genuinely generic fields). |
@@ -183,14 +183,15 @@ symbol to a file, which stays Builder-side judgment.
 ## Reviewer Blocking-standard condition 9
 
 Declared in [`workflow/reviewer.md`](../../../skills/loop-task-implementer/workflow/reviewer.md) (the real
-current max on `origin/main` before this ticket was 8, C2's; condition 9 is this ticket's). For any task whose
-`specialist_inputs.incident_rca_origin` is `true`, a PR whose **actual changed-path list** — computed by the
+current max on `origin/main` before this ticket was 8, C2's; condition 9 is this ticket's). C3 defined condition 9
+for incident_rca_origin tasks: a PR whose **actual changed-path list** — computed by the
 Reviewer as `git diff --name-only --no-renames` against the base, never from task text — contains any path
 matching `*.tf`, `*.tfvars`, `*.hcl`, `*.rego`, `terraform/**`, `cloudformation/**`, `helm/**`, `charts/**`,
 `k8s/**`, `kubernetes/**`, `manifests/**`, `iam/**`, `policies/**`, `.github/workflows/**`, `.gitlab-ci.yml`,
 `Jenkinsfile`, `.circleci/**`, `kustomization.yaml`, `cdk.json`, `Pulumi.*.yaml`, `Dockerfile*` or
-`docker-compose*.yml` is itself Blocking-standard condition 9, regardless of passing tests or keyword
-classification, and regardless of which lens(es) the dispatch runs.
+`docker-compose*.yml` (and, once the extension described under "Origin set and path set after C4" below is in
+force, the three additions named there) is itself Blocking-standard condition 9, regardless of passing tests or
+keyword classification, and regardless of which lens(es) the dispatch runs.
 
 - Patterns match at **any directory depth** (`infra/terraform/**`, `deploy/helm/**`). **False-block cost:**
   fixtures (`tests/fixtures/manifests/`) and application code in a directory merely named `iam/` or
@@ -198,11 +199,21 @@ classification, and regardless of which lens(es) the dispatch runs.
 - `--no-renames` ensures a rename out of `terraform/` is still seen.
 - A finding under this condition is an ordinary `PROPOSED_BLOCKING` finding using the existing finding schema
   unmodified; its `evidence` must begin with the literal prefix `"incident_rca_infra: "` (mirroring condition
-  6's `"regression_gate: "` and condition 8's `"dependency_hop: "`).
+  6's `"regression_gate: "` and condition 8's `"dependency_hop: "`). The literal evidence prefix
+  "incident_rca_infra: " is the same for every origin that condition 9 applies to, including the origins C4 adds.
 - **Why it exists:** `reviewer.md` condition 7 is credential/identity/secrets only, and C1's "the Builder has
   no code path to a live system" backstop does not transfer to an infrastructure-as-code repository, where an
   ordinary merged PR **is** the live change. Acting on diff paths is stronger than six words of untrusted
   summary text. Condition 7 remains the unmodified backstop for the narrower credential/identity/secrets case.
+
+**Origin set and path set after C4.** The `performance-review` handoff (see
+[performance-review-handoff.md](performance-review-handoff.md)) extends condition 9: it also applies to a task
+whose `specialist_inputs.performance_review_origin` is `true` or that carries a
+`specialist_inputs.benchmark_gate` key (any value, including `null`), and its path set gains `migrations/**`,
+`alembic/**` and `*.sql`. The extension lands with the Reviewer wiring (C4f); `reviewer.md` is the authority for
+the set in force. **Once C4f lands**, the three new path patterns also apply to `incident_rca_origin` tasks (a
+behaviour change for C3 tasks, because the path set is shared), and the unchanged evidence prefix
+`incident_rca_infra: ` then misleads for two of the three origins.
 
 ## Disclosed residuals
 
