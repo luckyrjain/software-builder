@@ -1621,8 +1621,9 @@ def _move_marker_back(pfd: int, cfd: int, want: tuple[int, int], aside: list[tup
     """Rename what `_set_marker_aside` moved back to the marker's name in `cfd` (the directory `want`). It returns without moving
     anything when the set-aside name is not there on two looks (for example the marker never moved, is already back, or the file was
     removed), when that name holds another object, or when the marker's name is taken (looked at just before the rename). A rename
-    that says `ENOENT` drops the file only if the parent then lists no directory `want` (it was removed: an interrupt right after the
-    `rmdir`); otherwise the file is kept and the error raised. Raises `OSError`."""
+    that says `ENOENT` drops the file only if the parent then lists no directory `want` (as after an interrupt right after the
+    `rmdir`; a directory moved out of the parent is not listed either); otherwise the file is kept and the error raised. Raises
+    `OSError`."""
     for name, identity in aside:
         there = None
         for _ in range(2):  # one stray `ENOENT` must not read as "nothing to move back"
@@ -1732,8 +1733,9 @@ def _finish(pfd: int, held: str, want: tuple[int, int], root: str, cfd: int, cla
 
 def _recover(root: str | os.PathLike) -> str:
     """Finish the claims `.gone-<root>-<random>` of earlier cleanups of this root that died before they were done, so `ABSENT`
-    means nothing is left that no live cleanup is working on. Selected by a VALIDATED MARKER (naming `root`, owner dead, a
-    directory of ours, not a link; the name only narrows the search), and only under its `flock` (`_open_locked`). A marker-less
+    means nothing is left that no live cleanup is working on, except a leftover it skips (not a directory, or owned by another
+    user). Selected by a VALIDATED MARKER (naming `root`, owner dead, a directory of ours, not a link; the name only narrows the
+    search), and only under its `flock` (`_open_locked`). A marker-less
     empty one is just removed. Returns `REMOVED` / `ABSENT` / the refusal of any that was left; `RETRY` (which dominates) when any
     claim vanished or was put back meanwhile, and when `root` itself exists again after an empty scan."""
     path = os.path.abspath(os.fspath(root))
@@ -1819,10 +1821,11 @@ def cleanup_root(root: str | os.PathLike) -> str:
     `OSError`, `ENOENT` included, or an interrupt) still ends in a state a later call finishes; so does a restore that keeps raising
     `OSError` on an EMPTY claim (a later call removes it).
 
-    SIGINT, SIGTERM and SIGHUP (the CLI makes them `KeyboardInterrupt`, SIGINT even when it was inherited as ignored: on purpose) put the
-    tree back (a recoverer without a real lock leaves it under its claim name), marker included even when the interrupt lands after
-    the marker left it, so the next call can be `REMOVED` (`ABSENT` when the directory was already gone). For a refusal that
-    persists (a marker that did not get back is one cause), see **Needs a human**. The
+    SIGINT, SIGTERM and SIGHUP (the CLI makes them `KeyboardInterrupt`, SIGINT even when it was inherited as ignored: on purpose) make
+    the call try to put the tree back, marker included even when the interrupt lands after the marker left it, so the next call can
+    be `REMOVED` (`ABSENT` when the directory was already gone). That is only best effort (see `_put_back`): for example, the tree
+    stays under its claim name when the root name has been taken, and a recoverer without a real lock always leaves it there. For a
+    refusal that persists (a marker that did not get back is one cause), see **Needs a human**. The
     interrupted CLI exits 1 with EMPTY stdout ("exit 1 and no code" means retry). A cleanup killed by SIGKILL or power loss
     after the claim leaves `.gone-<root>-<hex>` (maybe half removed or sealed), as does a refusal below. **Ownership rule: lock
     first, rename second, put back only under the lock you hold.** The root is opened (mode repaired to `u+rwx`) and its exclusive
@@ -1831,21 +1834,24 @@ def cleanup_root(root: str | os.PathLike) -> str:
     was interrupted while waiting) never moves another cleanup's directory, and a recoverer can lock a claim only after its owner has
     released it or died (the kernel drops the lock then, even for SIGKILL). A lock that stays held for `_LOCK_WAIT_SECONDS` (5.0 s,
     long enough for a normal removal; tests set it small) is `REMOVE_FAILED` ("claimed root is locked by another process") with
-    NOTHING renamed. **Callers (C4f): exit 1 with `REMOVE_FAILED` and that stderr text means retry later; so does "no code".** The next
-    `cleanup_root(<root>)` finishes each leftover (`_recover`) whose VALIDATED MARKER names the root (owner dead; a directory of
-    ours, not a link; the name only narrows the search; an empty marker-less one is just removed) and answers `REMOVED`, or the
-    refusal for one it could not finish.
+    NOTHING renamed. **Callers (C4f): exit 1 with `REMOVE_FAILED` and that stderr text means retry later; so does "no code".** A call
+    looks at leftovers (`_recover`) only when nothing is at the root name. It then finishes each one whose VALIDATED MARKER names
+    the root (owner dead; a directory of ours, not a link; the name only narrows the search; an empty marker-less one is just
+    removed) and answers `REMOVED` (`ABSENT` when there is none), or the refusal for one it could not finish. With something at the
+    root name it deals with that, and a later call gets to the leftovers.
 
     **Needs a human** (later calls keep refusing until someone repairs or removes something by hand). This section does NOT list
     every stuck state. For any other persistent refusal, the starting point is the reason on stderr (the CLI prints one for
     `REMOVE_FAILED` only; for another code, start from the code), and nothing should be deleted without checking it first.
+    One state not covered below is a directory at the ROOT name that another user owns: `NOT_OWNED`.
 
     States without a valid marker. What you see, and the answer:
     - `.gone-<root>-<16 hex>`, non-empty, nothing at `.bench-root.json`: `MARKER_MISSING`. (An empty one is not stuck for lack of
       a marker.)
     - the ROOT name, nothing at `.bench-root.json`, empty or not: `MARKER_MISSING`.
-    - either name, no valid marker in what is at `.bench-root.json`: `MARKER_INVALID` (wrong content, FIFO, directory),
-      `MARKER_MISSING` (symlink, unreadable file) or `REMOVE_FAILED` (socket; this can move a claim to the ROOT name).
+    - either name, no valid marker in what is at `.bench-root.json`: `MARKER_INVALID` (wrong content; a readable FIFO or
+      directory), `MARKER_MISSING` (symlink; an unreadable file, FIFO or directory) or `REMOVE_FAILED` (socket; this can move a
+      claim to the ROOT name).
     Repair these while nothing uses the directory or `<root>` (cleanup deletes everything inside) and no cleanup of `<root>` runs
     (without `flock`, a running one can cause a passing `MARKER_MISSING`). Remove what is at `.bench-root.json` (the entry itself,
     not what it links to). If the fixed parent has `.marker-<root>-<16 hex>` files, rename one to that path. Match the whole name;
@@ -1867,7 +1873,8 @@ def cleanup_root(root: str | os.PathLike) -> str:
       `REMOVE_FAILED` with the reason on stderr, not the "locked by another process" text. The directory may be at the ROOT name
       (a call can move a claim there) or under a claim name (for example when it cannot be opened). The reason says what failed
       (an OS error, or a count of entries and the first top-level name) and need not name the cause. Repair: find and remove the
-      cause (look at flags, permissions, ownership and the mount), then call `cleanup_root(<root>)` until `ABSENT`.
+      cause (look at flags, permissions, ownership and the mount; change a symbolic link's flags with `chflags -h`, which acts on
+      the link, not its target), then call `cleanup_root(<root>)` until `ABSENT`.
     - A non-directory (a file or a symlink) at the ROOT name while a `.gone-<root>-<16 hex>` leftover exists: every call answers
       `NOT_A_DIRECTORY`, and the leftover is not examined. Repair: after checking what it is, remove that entry itself (never a
       symlink's target), then call `cleanup_root(<root>)` again.
@@ -1875,14 +1882,15 @@ def cleanup_root(root: str | os.PathLike) -> str:
     `RETRY` (internal) means "look again": for example a claim vanished or was put back while this call waited or worked on it, or
     the root name exists again after an empty scan. `cleanup_root` looks again (up to 3 times, then `REMOVE_FAILED`) and never
     turns it into `ABSENT`. So `ABSENT` means: the path is gone AND no leftover of this root that
-    this call could examine remains; an error while scanning is `REMOVE_FAILED`. The losers of an N-way race answer `ABSENT` only
+    this call could examine remains (a `.gone-` leftover that is not a directory or that another user owns is skipped, not examined);
+    an error while scanning is `REMOVE_FAILED`. The losers of an N-way race answer `ABSENT` only
     when the winner finishes within the wait. `flock` failing with an errno that means "unsupported" (`ENOLCK`, `EOPNOTSUPP`,
     `ENOSYS`, `EINVAL`, or no `fcntl`) leaves the rename claim alone: two cleaners may then both finish one claim (both may report
     `REMOVED`), and only the call that made a claim ever puts it back (a call that set a marker aside tries to move that file back
     itself, which does not move the directory); inside `_finish`, an `OSError` raised when the claim's name is then gone is `RETRY`,
     not `REMOVE_FAILED` (opening or locking a claim, and entries `_remove_contents` could not delete, keep their own codes); any
     other `flock` error (`EIO`, `EBADF`, `EMFILE`) is a
-    refusal. A leftover of an earlier incarnation of `<root>` is not touched while `<root>` exists (the next call finishes it).
+    refusal. A leftover of an earlier incarnation of `<root>` is not touched while `<root>` exists.
     Killed before the claim, nothing changed but modes. The soft `RLIMIT_NOFILE` is raised to `min(hard, 4096)` for the call:
     process-wide, so other threads see it (the CLI is unaffected). POSIX only. Depth bound: one descriptor per level, so a chain
     deeper than ~4,090 levels is not removable under a soft `RLIMIT_NOFILE` of 256 (macOS; Linux's usual 1M is not reached):
@@ -6573,8 +6581,9 @@ def _cmd_cleanup(args: argparse.Namespace) -> int:
     """Remove one dispatch-unique root; print the result code: exit 0 for ``REMOVED``/``ABSENT``, 1 for a refusal (``REMOVE_FAILED``
     adds the escaped reason on stderr; its ``first: <name>`` is the first TOP-LEVEL entry; "claimed root is locked by another
     process" means retry later). SIGINT, SIGTERM and SIGHUP become
-    ``KeyboardInterrupt`` (the first also ignores the others, so a second Ctrl-C cannot interrupt the put-back): the claimed tree is
-    put back, exit 1; other fatal signals leave ``.gone-<root>-<hex>`` (see ``cleanup_root``)."""
+    ``KeyboardInterrupt`` (the first also ignores the others, so a second Ctrl-C cannot interrupt the put-back): exit 1, and
+    putting a claimed tree back is only best effort (see ``_put_back``); other fatal signals after the claim can leave
+    ``.gone-<root>-<hex>``, and before it nothing is renamed (see ``cleanup_root``)."""
     try:
         with _with_signal_handlers():
             code = cleanup_root(args.root)
