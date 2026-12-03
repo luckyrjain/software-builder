@@ -428,7 +428,8 @@ def test_doc_carries_the_parent_envelope_lint_and_completion_requirements():  # 
         ("## Gate-result outcome table", "C4f wires this signal."),
         (
             "## Gate and symbol",
-            "a bare dotted name with an extension it does not list (`orders.rake`) passes as a dotted symbol",
+            "that function rejects a `Location` whose file has a non-`.py` extension, but an extensionless file "
+            "(`bin/deploy`, `Makefile`) and a bare dotted name with an extension it does not list (`orders.rake`) pass.",
         ),
         (
             "## Envelope-population mapping",
@@ -446,6 +447,28 @@ def test_doc_carries_the_parent_envelope_lint_and_completion_requirements():  # 
         ("## Obligations on the caller of compare", "Each project venv is CPython >= 3.12."),
         ("## Disclosed residuals", "a same-named decoy and branches inside one line"),
         ("## Disclosed residuals", "detection of the trace run itself, are not detected"),
+        ("## Disclosed residuals", "Condition 9 is a set of infrastructure paths, not a control for security weakening."),
+        (
+            "## Disclosed residuals",
+            "Condition 7 will not normally fire here: it reads only the task's own `scope` and `acceptance_criteria`, "
+            "synthesized from the area and a capped `Location`, and never the diff.",
+        ),
+        ("## Disclosed residuals", "Until C4f the only stop specific to security weakening is human review"),
+        ("## Disclosed residuals", "an uppercase version suffix on a short stem, `useAESV2`"),
+        (
+            "## Gate-result outcome table",
+            "A finding of the post-run check replaces the ending, so that result sets neither `trace_fault` nor a "
+            "pending `trace_mismatch_seen`: read `trace`.",
+        ),
+        (
+            "## Gate-result outcome table",
+            "A pending count mismatch is still visible there; a trace run that failed on one side leaves `trace` null",
+        ),
+        (
+            "## Completion rule and acceptance packet",
+            "including `host_check`, `harness_sha256`, `trace_fault`, `trace_mismatch_seen`, `order_salt`, "
+            "`benchmark_origin`",
+        ),
     ],
 )
 def test_doc_states_the_review_round_one_requirements(heading, sentence):  # H13
@@ -456,3 +479,6 @@ def test_the_symbol_function_behaves_as_the_doc_says_for_non_python_locations():
     assert gate_module.benchmark_symbol_from_location("web/orders.ts") is None
     assert gate_module.benchmark_symbol_from_location("orders.ts") is None
     assert gate_module.benchmark_symbol_from_location("orders.rake") == "rake"
+    assert gate_module.benchmark_symbol_from_location("app/orders.rake") is None
+    assert gate_module.benchmark_symbol_from_location("bin/deploy") == "deploy"
+    assert gate_module.benchmark_symbol_from_location("Makefile") == "Makefile"

@@ -17,7 +17,9 @@ for everything else, on any argument value and any failure of the sibling load. 
    group (infrastructure/capacity, security-weakening). The groups deliberately over-match and are only a
    first gate. Condition 9 of the Reviewer is a set of infrastructure paths (today it gates only
    incident_rca_origin tasks; C4f extends it to performance tasks): it is not a control for security
-   weakening, which rests on condition 7, the Lens A instruction C4f adds and human acceptance.
+   weakening. Condition 7 will not normally fire here (it reads only the task's own scope and
+   acceptance_criteria, synthesized for this handoff, never the diff), so until C4f the only stop specific to
+   security weakening is human review; the Lens A instruction against it is C4f's.
 4. ``validate_benchmark_gate`` of the sibling ``benchmark_gate.py`` accepts a plain snapshot of the gate
    (the gate must be made of exact built-in types within size caps).
 5. ``reviewed_content_is_in_flight_task is False`` (identity check).
@@ -217,7 +219,8 @@ def _snapshot_value(value: object):
     if kind is str:
         return (len(value) <= _MAX_GATE_STRING_CHARS), value
     if kind is list:
-        items = list(value)  # copy first: what is checked is what is returned, whatever the caller does next
+        # Copy first (bounded, one over the cap): what is checked is what is returned, whatever the caller does next.
+        items = value[: _MAX_GATE_LIST_ITEMS + 1]
         if len(items) > _MAX_GATE_LIST_ITEMS:
             return False, None
         for item in items:

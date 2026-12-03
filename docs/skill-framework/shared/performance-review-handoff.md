@@ -181,10 +181,10 @@ The 75 and 69 second figures hold only at repeats 8.
 
 **Symbol.** `benchmark_symbol_from_location(location)` in the same module derives the symbol the benchmark must
 reference from the finding's `Location`; its docstring owns the rules, and `None` means no gate can be built.
-**The check for a non-Python file sits there, not in the classifier**: that function rejects a `Location`
-naming a non-Python file, but a bare dotted name with an extension it does not list (`orders.rake`) passes as a
-dotted symbol. The classifier takes no `Location` and does not bind the gate's symbol to it (residual K6), so the
-handoff author must derive the symbol with that function.
+**The check for a non-Python file sits there, not in the classifier**: that function rejects a `Location` whose
+file has a non-`.py` extension, but an extensionless file (`bin/deploy`, `Makefile`) and a bare dotted name with
+an extension it does not list (`orders.rake`) pass. The classifier takes no `Location` and does not bind the
+gate's symbol to it (residual K6), so the handoff author must derive the symbol with that function.
 
 **Command.** `validate_benchmark_command` is layered. Layer 1 is a copy of the `bug-diagnosis` repro-command
 validator, pinned by a parity test. Layer 2 is strictly narrower: the command starts with
@@ -313,6 +313,9 @@ Notes:
 - A trace fault maps by side. A result with `trace_fault` set, or `trace_mismatch_seen` true, is also shown to a
   human as a review signal, whatever its row says (a head that crashes only in the trace run is evidence that it
   detects the trace). C4f wires this signal.
+- A finding of the post-run check replaces the ending, so that result sets neither `trace_fault` nor a pending
+  `trace_mismatch_seen`: read `trace`. A pending count mismatch is still visible there; a trace run that failed on
+  one side leaves `trace` null, and that result does not record the fault.
 - `INCONCLUSIVE` is deliberately never blocking: the Builder cannot fix host noise, and a block would burn the
   dirty-review budget.
 
@@ -322,8 +325,8 @@ Notes:
 a `benchmark_gate` completes only if the Lens B result for the current head and the current merge-base is
 `IMPROVED`, a human acceptance of the benchmark and the fix is recorded that quotes `head_commit`, and the
 Orchestrator's own derivations (the benchmark's origin, `benchmark_sha256`, `head_commit`, the merge-base, the
-gate hash and the expected `harness_sha256`) agree with the result. A missing result counts as unresolved. Gated tasks are never
-merge-authorized autonomously. The stored result is stale on any change of the head commit or the merge-base,
+gate hash and the expected `harness_sha256`) agree with the result. A missing result counts as unresolved.
+Gated tasks are never merge-authorized autonomously. The stored result is stale on any change of the head commit or the merge-base,
 including a clean rebase or a merge-queue integration: a stated exception to §14 ("Base updates and merge
 queue") of [`orchestrator.md`](../../../skills/loop-task-implementer/workflow/orchestrator.md), which otherwise
 preserves lens approvals across a clean content-equivalent rebase.
@@ -341,8 +344,8 @@ unresolved finding and the positive rule blocks completion.
 
 **Acceptance packet.** The request to the human shows the benchmark path and its escaped source, the lint and
 trace output, the diff summary of all non-benchmark files, and the full `benchmark_gate_result` projection,
-including `host_check`, `harness_sha256`, `trace_fault`, `trace_mismatch_seen`, `order_salt`, `benchmark_origin` and the count of `compare` results of the
-dispatch, with this checklist:
+including `host_check`, `harness_sha256`, `trace_fault`, `trace_mismatch_seen`, `order_salt`, `benchmark_origin`
+and the count of `compare` results of the dispatch, with this checklist:
 
 - same workload on both sides;
 - no reference to a symbol the fix adds;
@@ -424,11 +427,15 @@ Residuals of the classifier:
   `container`, `cluster`, `nginx`, `kafka`), lowercase fused compounds of every term that is not a substring
   (`threadpool`, `mytlsconfig`, `aeskey`), terms with a digit inside written in CamelCase (`MyK8sCluster`),
   acronym forms the third token view does not reach (a digit inside, `getMD5s`, `per2FAs`; another lowercase
-  suffix, `getSHAsums`, `useSSLed`, `userACLlist`; two acronyms run together, `getXMLACLs`), contrived mixed case
-  (`SHa256hex`) and separators inside a stem (`ku-be`) still qualify. The stops are condition 9, once C4f extends
-  it to performance tasks (today it gates only incident_rca_origin), on the PR's real changed paths; condition 7;
-  the Lens A instruction that C4f adds against speed-ups that remove validation or cryptographic-parameter code;
-  and human acceptance. Condition 9 is a set of infrastructure paths, not a control for security weakening.
+  suffix, `getSHAsums`, `useSSLed`, `userACLlist`; two acronyms run together, `getXMLACLs`; an uppercase version
+  suffix on a short stem, `useAESV2`), contrived mixed case (`SHa256hex`) and separators inside a stem (`ku-be`)
+  still qualify. For infrastructure the stops are condition 9, once C4f extends it to performance tasks (today it
+  gates only incident_rca_origin), on the PR's real changed paths, and human acceptance. Condition 9 is a set of
+  infrastructure paths, not a control for security weakening. Condition 7 will not normally fire here: it reads
+  only the task's own `scope` and `acceptance_criteria`, synthesized from the area and a capped `Location`, and
+  never the diff. Until C4f the only stop specific to security weakening is human review (the Reviewer's general
+  Blocking standard and Lens A priorities apply, but nothing in them is aimed at a speed-up); C4f adds the Lens A
+  instruction against speed-ups that remove validation or cryptographic-parameter code.
 - `[K2]` The verdict is report-level: every row in an in-scope area of a `Fail` report passes conditions 1 and 2.
 - `[K3]` `area` and `verdict` are caller-passed strings; the classifier does not read the report.
 - `[K4]` **Over-matching false negatives**, including `tokens`, `authorization`, `pooled`, `ThreadPool`,

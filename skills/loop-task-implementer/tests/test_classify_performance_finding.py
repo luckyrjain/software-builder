@@ -430,7 +430,7 @@ def test_disclosed_residuals_still_qualify():  # C19 (documents K1; edit deliber
         "aeskey per row", "certstore per row", "SHa256hex per row", "PerMd5Row",
         # acronym forms the third view does not reach
         "getMD5s per row", "per2FAs per row", "getSHAsums per row", "userACLlist per row",
-        "useSSLed per row", "getXMLACLs per row",
+        "useSSLed per row", "getXMLACLs per row", "useAESV2 per row",
     ):
         assert text(word) == Q, word
 
@@ -477,6 +477,9 @@ def test_the_acronym_view_adds_no_false_exclusion():  # C38
         for word in (
             "ItemFactory", "avoidCache", "SetLsn", "getURLs", "listIDs", "useHTTPv2", "parseJSONs",
             "loadAPIs",
+            # a capital run that borrows the next word's initial ("OT Price", "SS Order"): a view widened beyond the
+            # plural and version suffixes would read otp and sso here
+            "getOTPrice", "getSSOrder",
         ):
             assert text(f"{word} per row", area) == Q, word
 
@@ -606,6 +609,20 @@ def test_a_gate_list_is_copied_before_it_is_checked(monkeypatch):  # C21
     assert paths == [123]  # the rewrite really happened
     assert (ok, copied) == (True, ["p"])
     assert copied is not paths
+
+
+def test_a_huge_gate_list_is_rejected_from_a_bounded_copy(monkeypatch):  # C22
+    sizes = []
+
+    def recording_len(value):
+        size = len(value)
+        if type(value) is list:
+            sizes.append(size)
+        return size
+
+    monkeypatch.setattr(mod, "len", recording_len, raising=False)
+    assert mod._snapshot_value(["p"] * 100_000) == (False, None)
+    assert sizes and max(sizes) == mod._MAX_GATE_LIST_ITEMS + 1  # never more than one over the cap is held
 
 
 def test_gate_size_caps_reject_before_the_validator(monkeypatch):  # C22
@@ -961,6 +978,9 @@ def test_the_module_docstring_does_not_call_condition_9_a_security_control():  #
     assert "the real control for both" not in doc
     assert "today it gates only incident_rca_origin" in doc
     assert "not a control for security weakening" in doc
+    assert "Condition 7 will not normally fire here" in doc
+    assert "until C4f the only stop specific to security weakening is human review" in doc
+    assert "rests on condition 7" not in doc
 
 
 def test_module_imports_and_io_are_limited():  # C31
