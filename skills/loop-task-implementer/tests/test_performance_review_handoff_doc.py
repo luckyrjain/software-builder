@@ -13,6 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 _ROOT = Path(__file__).resolve().parents[3]
@@ -68,6 +69,12 @@ _PROPOSED_REASONS = {
     "HEAD_OUTPUT_TOO_LARGE", "BASE_OUTPUT_TOO_LARGE", "DIFF_UNCHECKABLE", "EXPORT_REJECTED", "TRACE_UNAVAILABLE",
 }
 _CONDITIONAL_REASONS = {"TRACE_MISMATCH", "BASE_NONZERO_EXIT"}
+# Also a change detector: the rows the Builder can be asked to fix (every blocking reason but GATE_REJECTED).
+_BUILDER_FIXABLE_REASONS = {
+    "BELOW_HALF_THRESHOLD", "HEAD_NONZERO_EXIT", "HEAD_TIMEOUT", "HEAD_OUTPUT_TOO_LARGE", "DIGEST_MISMATCH",
+    "LINT_REJECTED", "DIGEST_MISSING", "DIGEST_UNSTABLE", "WORKLOAD_TOO_SHORT", "OVERLAY_REJECTED",
+    "PROTECTED_PATH_CHANGED", "TRACE_MISMATCH", "BASE_NONZERO_EXIT",
+}
 
 _BASE_GATE = {
     "command": "pytest -q --no-header benchmarks/bench_orders.py",
@@ -163,7 +170,7 @@ def test_outcome_table_covers_every_compare_reason_with_the_code_result_and_retr
     human = {triple[0] for triple in gate_module.COMPARE_RETRYABLE_WITH_HUMAN_FLAG}
     remeasure = set(gate_module.COMPARE_REMEASURABLE_REASONS)
 
-    blocking, conditional, proposed = set(), set(), set()
+    blocking, conditional, proposed, builder_fixable = set(), set(), set(), set()
     for reason, (_, result, authored, existing, klass, fixable, retry, basis) in by_reason.items():
         assert result == gate_module.COMPARE_RESULT_OF_REASON[reason], reason
         expected_retry = (
@@ -189,7 +196,14 @@ def test_outcome_table_covers_every_compare_reason_with_the_code_result_and_retr
             assert (authored, existing) == (_BLOCKING, _NEEDS), reason
         if basis == "PROPOSED":
             proposed.add(reason)
+        verdict = re.match(r"(yes|no|n/a)\b", fixable)
+        assert verdict, reason
+        if verdict.group(1) == "yes":
+            builder_fixable.add(reason)
+        # "yes when builder-authored, no when pre-existing" belongs to the conditional rows and to no other.
+        assert (fixable == "yes when builder-authored, no when pre-existing") == (reason in _CONDITIONAL_REASONS)
 
+    assert builder_fixable == _BUILDER_FIXABLE_REASONS
     assert proposed == _PROPOSED_REASONS
     assert conditional == _CONDITIONAL_REASONS
     assert len(_BLOCKING_REASONS) == 14
@@ -274,6 +288,16 @@ def test_retry_and_remeasure_lines_match_the_constants():  # H07
         assert set(_items_line(section, name)) == expected, name
     remeasure = _items_line(section, "COMPARE_REMEASURABLE_REASONS")
     assert set(remeasure) == set(gate_module.COMPARE_REMEASURABLE_REASONS)
+    # The retry budget numbers are the module docstring's.
+    note = re.findall(
+        r"`HOST_BUSY_START` is retried automatically on the same exports at most (\d+) times, at least (\d+) s apart",
+        _collapse(_section("## Gate-result outcome table")),
+    )
+    owner = re.findall(
+        r"at most (\d+) retries per dispatch with a wait of at least (\d+) s between them",
+        _collapse(gate_module.__doc__),
+    )
+    assert note == owner == [("3", "60")]
 
 
 def test_doc_links_resolve_and_none_points_into_docs_superpowers():  # H08
@@ -371,3 +395,64 @@ def test_doc_carries_the_parent_envelope_lint_and_completion_requirements():  # 
         "A Lens B report with no result for the current head is handled by C4f: the Orchestrator "
         "synthesizes an unresolved finding and the positive rule blocks completion.",
     )
+
+
+@pytest.mark.parametrize(
+    ("heading", "sentence"),
+    [
+        (
+            "## Status",
+            "C4f also extends Reviewer condition 9 to performance tasks: the origin set gains "
+            "`performance_review_origin: true` and any `benchmark_gate` key, and the path set gains "
+            "`migrations/**`, `alembic/**` and `*.sql`",
+        ),
+        (
+            "## Disclosed residuals",
+            "condition 9, once C4f extends it to performance tasks (today it gates only incident_rca_origin)",
+        ),
+        (
+            "## Completion rule and acceptance packet",
+            "The expected `harness_sha256` is pinned from a trusted copy of the harness, never taken from a "
+            "result, and a result whose `harness_sha256` differs from it never satisfies the completion rule. "
+            "C4f wires this enforcement.",
+        ),
+        (
+            "## Completion rule and acceptance packet",
+            "the merge-base, the gate hash and the expected `harness_sha256`) agree with the result",
+        ),
+        (
+            "## Gate-result outcome table",
+            "A result with `trace_fault` set, or `trace_mismatch_seen` true, is also shown to a human as a "
+            "review signal, whatever its row says",
+        ),
+        ("## Gate-result outcome table", "C4f wires this signal."),
+        (
+            "## Gate and symbol",
+            "a bare dotted name with an extension it does not list (`orders.rake`) passes as a dotted symbol",
+        ),
+        (
+            "## Envelope-population mapping",
+            "When the `Location` fails the validation of the `scope` row, `scope`, `request` and "
+            "`acceptance_criteria` all use the area-only form",
+        ),
+        (
+            "## Completion rule and acceptance packet",
+            "The next rule is about the `benchmark_gate: ` findings of the outcome table.",
+        ),
+        ("## Obligations on the caller of compare", "This summary is not complete: the module docstring is authoritative."),
+        ("## Obligations on the caller of compare", "Install the project editable only, with `--no-compile`"),
+        ("## Obligations on the caller of compare", "remove every `__pycache__` and `.pyc` under the venv's site-packages"),
+        ("## Obligations on the caller of compare", "byte-compile its stdlib before the first `snapshot-venv`"),
+        ("## Obligations on the caller of compare", "Each project venv is CPython >= 3.12."),
+        ("## Disclosed residuals", "a same-named decoy and branches inside one line"),
+        ("## Disclosed residuals", "detection of the trace run itself, are not detected"),
+    ],
+)
+def test_doc_states_the_review_round_one_requirements(heading, sentence):  # H13
+    _assert_sentences(heading, sentence)
+
+
+def test_the_symbol_function_behaves_as_the_doc_says_for_non_python_locations():  # H13 (the claim, run)
+    assert gate_module.benchmark_symbol_from_location("web/orders.ts") is None
+    assert gate_module.benchmark_symbol_from_location("orders.ts") is None
+    assert gate_module.benchmark_symbol_from_location("orders.rake") == "rake"

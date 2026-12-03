@@ -13,9 +13,11 @@ for everything else, on any argument value and any failure of the sibling load. 
 2. ``area`` is exactly one of ``Algorithmic complexity``, ``N+1``, ``DB behavior``.
 3. ``finding_text`` is an exact ``str`` of at most 1000 characters (before and after NFKC), ASCII after
    NFKC and a six-character fold, free of control characters, with at least one token, not ``none found``,
-   and no token of either token view (contiguous lowercase, camelCase-split) hits an exclusion group
-   (infrastructure/capacity, security-weakening). The groups deliberately over-match; the real control for
-   both is condition 9 of the Reviewer on the paths the PR changed.
+   and no token of any token view (contiguous lowercase, camelCase-split, suffixed acronym) hits an exclusion
+   group (infrastructure/capacity, security-weakening). The groups deliberately over-match and are only a
+   first gate. Condition 9 of the Reviewer is a set of infrastructure paths (today it gates only
+   incident_rca_origin tasks; C4f extends it to performance tasks): it is not a control for security
+   weakening, which rests on condition 7, the Lens A instruction C4f adds and human acceptance.
 4. ``validate_benchmark_gate`` of the sibling ``benchmark_gate.py`` accepts a plain snapshot of the gate
    (the gate must be made of exact built-in types within size caps).
 5. ``reviewed_content_is_in_flight_task is False`` (identity check).
@@ -58,6 +60,9 @@ _FOLD = {
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")  # findall on the lowercased text
 _CAMEL_RE = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[0-9]+")  # findall on the text before lowercasing
+# An acronym followed by a plural "s" or a version "v<digits>": _CAMEL_RE gives its last capital to the suffix
+# ("ACLs" splits into "AC", "Ls"; "TLSv1" into "TL", "Sv", "1"). findall on the text before lowercasing.
+_ACRONYM_RE = re.compile(r"[A-Z]{2,}(?=(?:s|v[0-9]+)(?![a-z]))")
 _SHORT_TOKEN_RE = re.compile(r"(acl|cert|aes|sha)s?(sums?)?")  # fullmatch on one token
 
 # Token PREFIX: infra stays a prefix so that "overwhelm" (helm) still qualifies.
@@ -181,7 +186,7 @@ def _token_hit(token: str) -> bool:
 
 
 def _text_ok(finding_text: object, area: str) -> bool:
-    """Rule d, g, h, i, o: the preconditions, then both token views against the exclusion groups."""
+    """Rule d, g, h, i, o: the preconditions, then the three token views against the exclusion groups."""
     if type(finding_text) is not str:
         return False
     if len(finding_text) > _MAX_TEXT_CHARS:  # bounds the cost of NFKC
@@ -202,8 +207,8 @@ def _text_ok(finding_text: object, area: str) -> bool:
     if area == "DB behavior" and any(frag in tok for tok in contiguous for frag in _DB_INDEX_FRAGMENTS):
         return False
 
-    camel = [tok.lower() for tok in _CAMEL_RE.findall(normalized)]
-    return not any(_token_hit(tok) for tok in contiguous) and not any(_token_hit(tok) for tok in camel)
+    cased = _CAMEL_RE.findall(normalized) + _ACRONYM_RE.findall(normalized)
+    return not any(_token_hit(tok) for tok in contiguous + [tok.lower() for tok in cased])
 
 
 def _snapshot_value(value: object):
@@ -212,12 +217,13 @@ def _snapshot_value(value: object):
     if kind is str:
         return (len(value) <= _MAX_GATE_STRING_CHARS), value
     if kind is list:
-        if len(value) > _MAX_GATE_LIST_ITEMS:
+        items = list(value)  # copy first: what is checked is what is returned, whatever the caller does next
+        if len(items) > _MAX_GATE_LIST_ITEMS:
             return False, None
-        for item in value:
+        for item in items:
             if type(item) is not str or len(item) > _MAX_GATE_STRING_CHARS:
                 return False, None
-        return True, list(value)
+        return True, items
     if kind is int:
         return (-_MAX_GATE_INT_ABS < value < _MAX_GATE_INT_ABS), value
     if kind is float:

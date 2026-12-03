@@ -14,6 +14,10 @@ The two escalation rows and the docs/README.md routing line ship with C4f.
 
 - C4f wires condition 10 into `reviewer.md`, the benchmark steps into `builder.md`, `orchestrator.md` and the
   lifecycle, and adds the forward and reverse escalation rows and the regenerated `docs/README.md` line.
+- C4f also extends Reviewer condition 9 to performance tasks: the origin set gains
+  `performance_review_origin: true` and any `benchmark_gate` key, and the path set gains `migrations/**`,
+  `alembic/**` and `*.sql` (see [incident-rca-handoff.md](incident-rca-handoff.md)). Until then condition 9
+  gates only `incident_rca_origin` tasks.
 - A gated task authored before that has a `benchmark_gate` key that no Reviewer reads.
 - The comments in [`benchmark_gate.py`](../../../skills/loop-task-implementer/scripts/benchmark_gate.py) that
   say "C4e" enforces or calls something now mean C4f: the work was renumbered, and the comments are not edited
@@ -80,7 +84,7 @@ Rules, each pinned by a test:
   (the em dash, the en dash and the four curly quotes) to ASCII after NFKC. Every other non-ASCII character
   rejects the text. The verdict is not folded.
 - **(f) String types.** Every `str` argument must be of exactly that type; a `str` subclass fails.
-- **(g) Exclusion groups.** A text is excluded when any token of either view hits any group: infrastructure
+- **(g) Exclusion groups.** A text is excluded when any token of any view hits any group: infrastructure
   and capacity stems match a token **prefix**; security substrings match **anywhere** in a token; edge terms
   match the **start or end** of a token; crypto prefixes match a token **prefix**; short stems match a
   **whole token**, with an optional plural `s` and an optional `sum` or `sums` suffix.
@@ -99,9 +103,11 @@ Rules, each pinned by a test:
   `NOT_QUALIFYING` without calling the validator, which receives a fresh plain copy.
 - **(n) Concurrent and re-entrant calls.** The first load runs once under a reentrant lock; a re-entrant call
   from the loading thread is `NOT_QUALIFYING`, not a deadlock. The lock is not fork-safe.
-- **(o) Two token views.** The contiguous lowercase tokens, and the tokens split on case boundaries and between
-  letters and digits (`MyTlsConfig` gives `my`, `tls`, `config`). Exclusion groups apply to both views; rules
-  (h), (i) and the at-least-one-token test use the contiguous view only.
+- **(o) Token views.** Three: the contiguous lowercase tokens; the tokens split on case boundaries and between
+  letters and digits (`MyTlsConfig` gives `my`, `tls`, `config`); and every run of two or more capitals that is
+  followed by a plural `s` or by `v` and digits, with no further lowercase letter (`userACLs` gives `acl`,
+  `useTLSv1` gives `tls`), because the case split would hand the last capital to the suffix. Exclusion groups
+  apply to all three views; rules (h), (i) and the at-least-one-token test use the contiguous view only.
 
 The constants (a test compares each line with the module, in both directions; the `_FOLD` items are code
 points, every other item is the literal string):
@@ -175,8 +181,10 @@ The 75 and 69 second figures hold only at repeats 8.
 
 **Symbol.** `benchmark_symbol_from_location(location)` in the same module derives the symbol the benchmark must
 reference from the finding's `Location`; its docstring owns the rules, and `None` means no gate can be built.
-**Python-only is enforced there, not in the classifier**: the classifier takes no `Location` and does not bind
-the gate's symbol to it (residual K6), so the handoff author must derive the symbol with that function.
+**The check for a non-Python file sits there, not in the classifier**: that function rejects a `Location`
+naming a non-Python file, but a bare dotted name with an extension it does not list (`orders.rake`) passes as a
+dotted symbol. The classifier takes no `Location` and does not bind the gate's symbol to it (residual K6), so the
+handoff author must derive the symbol with that function.
 
 **Command.** `validate_benchmark_command` is layered. Layer 1 is a copy of the `bug-diagnosis` repro-command
 validator, pinned by a parity test. Layer 2 is strictly narrower: the command starts with
@@ -224,6 +232,9 @@ No raw reviewed content, profiling excerpt or finding text reaches any field of 
 
 The Location is attacker-chosen: it is capped at 64 characters, and its reach into scope, acceptance_criteria
 and request is a disclosed residual injection channel.
+
+When the `Location` fails the validation of the `scope` row, `scope`, `request` and `acceptance_criteria` all use
+the area-only form: the `area` stands without `{location}`, and the raw `Location` reaches none of the three.
 
 performance_review_ref is a repo-relative path (the same lexical rules as a gate benchmark path, with no .py
 requirement) or an ID matching [A-Za-z0-9._-]{1,64}, never the report's H1.
@@ -273,8 +284,8 @@ and `finding_pre_existing` are the finding for each value of `benchmark_origin` 
 **What is code-pinned and what is policy text.** A test compares the `Reason`, `Result` and `Retry` columns with
 `benchmark_gate.py` (`COMPARE_REASONS`, `COMPARE_RESULT_OF_REASON` and the three retry constants). The
 `finding_builder_authored`, `finding_pre_existing`, `Class`, `Builder-fixable` and `Basis` columns are policy
-text that no code knows: the test over them is a change detector (a literal list of the blocking reasons), not a
-derivation from code.
+text that no code knows: the test over them is a change detector (literal lists of the blocking, Builder-fixable
+and `PROPOSED` reasons, and consistency rules for `Class`), not a derivation from code.
 
 - **Class `a`:** the gate itself is rejected by `validate`, so the fault is the task's own content: either lens
   raises it, and the Orchestrator escalates at once.
@@ -299,7 +310,9 @@ Notes:
 - `HOST_BUSY_START` is retried automatically on the same exports at most 3 times, at least 60 s apart (the
   module docstring's "Retry budget" owns the numbers).
 - An environment fault is not a Builder fault.
-- A trace fault maps by side, and the result's `trace_fault` field carries the escalation signal.
+- A trace fault maps by side. A result with `trace_fault` set, or `trace_mismatch_seen` true, is also shown to a
+  human as a review signal, whatever its row says (a head that crashes only in the trace run is evidence that it
+  detects the trace). C4f wires this signal.
 - `INCONCLUSIVE` is deliberately never blocking: the Builder cannot fix host noise, and a block would burn the
   dirty-review budget.
 
@@ -308,12 +321,17 @@ Notes:
 **Completion rule** (positive; enforced by C4f text, not code). A task with `performance_review_origin: true` or
 a `benchmark_gate` completes only if the Lens B result for the current head and the current merge-base is
 `IMPROVED`, a human acceptance of the benchmark and the fix is recorded that quotes `head_commit`, and the
-Orchestrator's own derivations (the benchmark's origin, `benchmark_sha256`, `head_commit`, the merge-base and
-the gate hash) agree with the result. A missing result counts as unresolved. Gated tasks are never
+Orchestrator's own derivations (the benchmark's origin, `benchmark_sha256`, `head_commit`, the merge-base, the
+gate hash and the expected `harness_sha256`) agree with the result. A missing result counts as unresolved. Gated tasks are never
 merge-authorized autonomously. The stored result is stale on any change of the head commit or the merge-base,
 including a clean rebase or a merge-queue integration: a stated exception to §14 ("Base updates and merge
 queue") of [`orchestrator.md`](../../../skills/loop-task-implementer/workflow/orchestrator.md), which otherwise
 preserves lens approvals across a clean content-equivalent rebase.
+
+The expected `harness_sha256` is pinned from a trusted copy of the harness, never taken from a result, and a
+result whose `harness_sha256` differs from it never satisfies the completion rule. C4f wires this enforcement.
+
+The next rule is about the `benchmark_gate: ` findings of the outcome table.
 A finding rejected, or accepted as REBUTTED, satisfies the completion rule only if the Lens B result for the
 current head and merge-base is IMPROVED and the human acceptance quotes the head SHA.
 There is no human override inside the loop: a human may merge manually, outside the gate, with the gap visible in
@@ -323,7 +341,7 @@ unresolved finding and the positive rule blocks completion.
 
 **Acceptance packet.** The request to the human shows the benchmark path and its escaped source, the lint and
 trace output, the diff summary of all non-benchmark files, and the full `benchmark_gate_result` projection,
-including `host_check`, `trace_fault`, `order_salt`, `benchmark_origin` and the count of `compare` results of the
+including `host_check`, `harness_sha256`, `trace_fault`, `trace_mismatch_seen`, `order_salt`, `benchmark_origin` and the count of `compare` results of the
 dispatch, with this checklist:
 
 - same workload on both sides;
@@ -356,11 +374,17 @@ for an empty detail; the one per-task re-measure on fresh exports is keyed on th
 `COMPARE_REMEASURABLE_REASONS`: `NOISY`, `INCONSISTENT`, `BORDERLINE`
 
 The provisioning contract and the outcome protocol are owned by the module docstring of
-[`benchmark_gate.py`](../../../skills/loop-task-implementer/scripts/benchmark_gate.py); in one line each:
+[`benchmark_gate.py`](../../../skills/loop-task-implementer/scripts/benchmark_gate.py); the main points, in one
+line each. This summary is not complete: the module docstring is authoritative.
 
 - Provision the head first, then the base.
 - The Orchestrator mints and holds each side's snapshot and interpreter pins before that side's install.
-- Take the expected `harness_sha256` from a trusted copy of the harness, never from a previous result.
+- Install the project editable only, with `--no-compile`, into a fresh venv.
+- After the install and before `compare`, remove every `__pycache__` and `.pyc` under the venv's site-packages.
+- For a writable interpreter, byte-compile its stdlib before the first `snapshot-venv` (`precompile_stdlib.py`).
+- Each project venv is CPython >= 3.12.
+- Take the expected `harness_sha256` from a trusted copy of the harness, never from a previous result, and compare
+  it with the result's.
 - Run with a non-root euid.
 - Give `--out` a new path on every call, outside the dispatch root, in a directory the user owns that others
   cannot write; keep poll, pid and log files out of the dispatch root.
@@ -399,9 +423,12 @@ Residuals of the classifier:
   (`hotp`, `hash`, `signature`, `session`, `cookie`, `login`, `kms`, `vault`), infrastructure words (`docker`,
   `container`, `cluster`, `nginx`, `kafka`), lowercase fused compounds of every term that is not a substring
   (`threadpool`, `mytlsconfig`, `aeskey`), terms with a digit inside written in CamelCase (`MyK8sCluster`),
-  contrived mixed case (`SHa256hex`) and separators inside a stem (`ku-be`) still qualify. The stops are
-  condition 9 on the PR's real changed paths, condition 7, the Lens A instruction that C4f adds against speed-ups
-  that remove validation or cryptographic-parameter code, and human acceptance.
+  acronym forms the third token view does not reach (a digit inside, `getMD5s`, `per2FAs`; another lowercase
+  suffix, `getSHAsums`, `useSSLed`, `userACLlist`; two acronyms run together, `getXMLACLs`), contrived mixed case
+  (`SHa256hex`) and separators inside a stem (`ku-be`) still qualify. The stops are condition 9, once C4f extends
+  it to performance tasks (today it gates only incident_rca_origin), on the PR's real changed paths; condition 7;
+  the Lens A instruction that C4f adds against speed-ups that remove validation or cryptographic-parameter code;
+  and human acceptance. Condition 9 is a set of infrastructure paths, not a control for security weakening.
 - `[K2]` The verdict is report-level: every row in an in-scope area of a `Fail` report passes conditions 1 and 2.
 - `[K3]` `area` and `verdict` are caller-passed strings; the classifier does not read the report.
 - `[K4]` **Over-matching false negatives**, including `tokens`, `authorization`, `pooled`, `ThreadPool`,
@@ -409,8 +436,8 @@ Residuals of the classifier:
   direction, but real recall loss.
 - `[K5]` The decision is a label only; a caller that reuses the object it passed, and mutates it afterwards,
   reintroduces a stateful gate outside the classifier.
-- `[K6]` **Python-only is enforced at symbol derivation**: the classifier sees no `Location` and does not bind the
-  gate's symbol to it.
+- `[K6]` **The non-Python check is at symbol derivation, and is partial** (see Gate and symbol): the classifier
+  sees no `Location` and does not bind the gate's symbol to it.
 - `[K7]` The sibling is trusted code. A failed load is never cached, so a sibling that raises after side effects
   repeats them on every call; one that ends the process or hangs is not defended against; the load lock is not
   fork-safe.
@@ -449,10 +476,11 @@ Further residuals:
 
 - Once C4f lands, the unchanged evidence prefix `incident_rca_infra: ` misleads for two of the three origins of
   Reviewer condition 9.
-- **Trace limits.** For a benchmark that makes one library call, equal counts prove nothing; helpers, callbacks,
-  generator expressions, lambdas, `map`, `exec`/`eval` and `async` bodies are not counted, and in-process
-  tampering by the code under test is not detected. A traced run is slower than a timed one and has three times
-  its timeout, so an honest benchmark near the per-run timeout can fail to trace.
+- **Trace limits.** For a benchmark that makes one library call, equal counts prove nothing. Blind spots are
+  helpers, callbacks, generator expressions, lambdas, `map`, `exec`/`eval`, `async` bodies, a same-named decoy
+  and branches inside one line; in-process tampering by the code under test, and detection of the trace run
+  itself, are not detected. A traced run is slower than a timed one and has three times its timeout, so an honest
+  benchmark near the per-run timeout can fail to trace.
 - `repo_top_levels` is taken after the install, so `build/` and `dist/` can join the lint's import allowlist.
 - The end-of-run load probe runs after the final integrity checks, not right after the last timed run, so load
   that stops in between is under-read.

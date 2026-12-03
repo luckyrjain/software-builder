@@ -217,7 +217,7 @@ def test_text_must_be_an_exact_nonempty_str(bad):  # C07
 def test_text_length_and_control_characters():  # C07
     assert text("a" * 1000) == Q
     assert text("a" * 1001) == NQ
-    for ch in "\n\r\t\x00\x1b\x7f":
+    for ch in "\n\r\t\x00\x1b\x1f\x7f":
         assert text("per row" + ch + "query") == NQ
     assert text("per row\n") == NQ
 
@@ -233,6 +233,10 @@ def test_nfkc_runs_before_the_ascii_test():  # C08
 def test_length_is_capped_before_and_after_normalization(monkeypatch):  # C09
     assert text("…" * 330 + " per row") == Q
     assert text("…" * 340 + " per row") == NQ
+    over_by_one = "…" * 331 + " per row"
+    assert len(over_by_one) == 339
+    assert len(unicodedata.normalize("NFKC", over_by_one)) == 1001
+    assert text(over_by_one) == NQ
 
     real = unicodedata.normalize
     seen = []
@@ -424,6 +428,9 @@ def test_disclosed_residuals_still_qualify():  # C19 (documents K1; edit deliber
         "failover per row", "kafka produce per row", "mysslconfig per row", "userrbacpolicy per row",
         "getssoconfig per row", "mypoolsize per row", "MyK8sCluster per row", "mytlsconfig per row",
         "aeskey per row", "certstore per row", "SHa256hex per row", "PerMd5Row",
+        # acronym forms the third view does not reach
+        "getMD5s per row", "per2FAs per row", "getSHAsums per row", "userACLlist per row",
+        "useSSLed per row", "getXMLACLs per row",
     ):
         assert text(word) == Q, word
 
@@ -450,6 +457,28 @@ def test_camel_view_is_a_second_token_view_and_the_contiguous_view_stays():  # C
     # the camel view serves the exclusion groups only: rules h and i read the contiguous view
     assert text("UnIndexed scan", "DB behavior") == NQ
     assert text("NoneFound per row") == Q
+
+
+_ACRONYM_SUFFIX_WORDS = (
+    "userACLs", "checkACLs", "getSHAs", "getCERTs", "getAESs", "useTLSv1", "negotiateTLSv13",
+    "disableSSLv3", "loadJWKs", "sendOTPs", "loadRSAs", "getMFAs", "listSSOs", "fetchRBACs", "userSALTs",
+    "getKDFs", "readCSRFs", "queryLDAPs", "fetchOIDCs", "getTOTPs", "getDNSs",
+)
+
+
+@pytest.mark.parametrize("area", AREAS)
+@pytest.mark.parametrize("word", _ACRONYM_SUFFIX_WORDS)
+def test_an_acronym_followed_by_a_plural_s_or_a_version_is_excluded(word, area):  # C38
+    assert text(f"{word} per row", area) == NQ
+
+
+def test_the_acronym_view_adds_no_false_exclusion():  # C38
+    for area in ("N+1", "DB behavior"):
+        for word in (
+            "ItemFactory", "avoidCache", "SetLsn", "getURLs", "listIDs", "useHTTPv2", "parseJSONs",
+            "loadAPIs",
+        ):
+            assert text(f"{word} per row", area) == Q, word
 
 
 # --------------------------------------------------------------------------------------------------
@@ -527,12 +556,17 @@ def test_gate_must_be_exact_builtin_types_and_the_validator_sees_a_plain_snapsho
     class IntSub(int):
         pass
 
+    class FloatSub(float):
+        pass
+
     bad_gates = [
         Stateful(GATE),
         _gate(command=_LyingStr(GATE["command"])),
         {StrKey("command"): GATE["command"], "benchmark_paths": GATE["benchmark_paths"],
          "benchmark_symbol": "order_summary"},
         _gate(benchmark_paths=ListSub(GATE["benchmark_paths"])),
+        _gate(benchmark_paths=[_PlainStr(GATE["benchmark_paths"][0])]),
+        _gate(min_improvement=FloatSub(0.1)),
         _gate(warmup_runs=IntSub(1)),
         _gate(warmup_runs=True),
         _gate(min_improvement=Fraction(1, 10)),
@@ -555,6 +589,23 @@ def test_gate_must_be_exact_builtin_types_and_the_validator_sees_a_plain_snapsho
         assert type(value) in (str, list, int, float)
         if type(value) is list:
             assert all(type(item) is str for item in value)
+
+
+def test_a_gate_list_is_copied_before_it_is_checked(monkeypatch):  # C21
+    # A caller thread that rewrites its list between the check and the copy must not reach the snapshot.
+    paths = ["p"]
+
+    def len_then_mutate(value):
+        size = len(value)
+        if type(value) is str:  # the per-item length check: the caller rewrites its list right now
+            paths[0] = 123
+        return size
+
+    monkeypatch.setattr(mod, "len", len_then_mutate, raising=False)
+    ok, copied = mod._snapshot_value(paths)
+    assert paths == [123]  # the rewrite really happened
+    assert (ok, copied) == (True, ["p"])
+    assert copied is not paths
 
 
 def test_gate_size_caps_reject_before_the_validator(monkeypatch):  # C22
@@ -592,23 +643,34 @@ def test_gate_size_caps_reject_before_the_validator(monkeypatch):  # C22
     assert len(calls) == len(at_cap)
 
 
+@pytest.mark.parametrize("result", [(None, "OK"), ({}, "OTHER")], ids=["no_gate", "other_code"])
+def test_only_a_normalized_gate_with_the_ok_code_qualifies(monkeypatch, result):  # C20
+    calls = _spy_gate(monkeypatch, result)
+    assert classify() == NQ
+    assert len(calls) == 1
+
+
 def test_gate_is_not_mutated_and_a_hostile_gate_never_raises():  # C23
     gate = _gate(warmup_runs=2, min_improvement=0.2)
     before = copy.deepcopy(gate)
     assert classify(benchmark_gate=gate) == Q
     assert gate == before
 
-    class Hostile(dict):
-        def __contains__(self, key):
-            raise AssertionError("__contains__ called")
+    # The catch-all would swallow an AssertionError, so each method also records that it ran.
+    called = []
 
-        def __getitem__(self, key):
-            raise AssertionError("__getitem__ called")
+    def hostile(name):
+        def method(self, *args):
+            called.append(name)
+            raise AssertionError(f"{name} called")
 
-        def __iter__(self):
-            raise AssertionError("__iter__ called")
+        return method
+
+    names = ("__contains__", "__getitem__", "__iter__", "__len__", "get", "items", "keys", "values")
+    Hostile = type("Hostile", (dict,), {name: hostile(name) for name in names})
 
     assert classify(benchmark_gate=Hostile(GATE)) == NQ
+    assert called == []
 
 
 _ODD = [None, 0, 1.5, b"x", [], {}, object()]
@@ -682,6 +744,7 @@ def test_vocabularies_are_pinned_exactly():  # C32
     assert mod._TOKEN_RE.pattern == r"[a-z0-9]+"
     assert mod._CAMEL_RE.pattern == r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[0-9]+"
     assert mod._SHORT_TOKEN_RE.pattern == r"(acl|cert|aes|sha)s?(sums?)?"
+    assert mod._ACRONYM_RE.pattern == r"[A-Z]{2,}(?=(?:s|v[0-9]+)(?![a-z]))"
     assert isinstance(mod._TOKEN_RE, re.Pattern)
     assert mod._FOLD == {
         0x2014: "-", 0x2013: "-", 0x2018: "'", 0x2019: "'", 0x201C: '"', 0x201D: '"',
@@ -893,6 +956,13 @@ def test_sibling_is_loaded_by_path_not_by_name(tmp_path):  # C29
     assert _last_json(result) == {"bad": NQ, "good": Q}
 
 
+def test_the_module_docstring_does_not_call_condition_9_a_security_control():  # C39
+    doc = " ".join(mod.__doc__.split())
+    assert "the real control for both" not in doc
+    assert "today it gates only incident_rca_origin" in doc
+    assert "not a control for security weakening" in doc
+
+
 def test_module_imports_and_io_are_limited():  # C31
     tree = ast.parse(_CLASSIFIER_SRC.read_text(encoding="utf-8"))
     allowed = {
@@ -1058,12 +1128,13 @@ def test_a_reentrant_call_is_a_verdict_not_a_deadlock(tmp_path):  # C36
         "t.join(10)  # hang guard: a plain Lock would deadlock here\n"
         "gm = m._gate_module\n"
         "print(json.dumps({'alive': t.is_alive(), 'outer': out[0] if out else None,"
-        " 'inner': getattr(gm, 'INNER', None), 'loading': m._loading}))\n"
+        " 'inner': getattr(gm, 'INNER', None), 'loading': m._loading,"
+        " 'registered': gm is not None and sys.modules.get(SIB) is gm}))\n"
         "sys.stdout.flush()\n"
         "os._exit(3 if t.is_alive() else 0)\n"
     )
     result = _run_child(body, directory)
     assert result.returncode == 0, result.stderr[-2000:]
     out = _last_json(result)
-    assert out == {"alive": False, "outer": Q, "inner": NQ, "loading": False}
+    assert out == {"alive": False, "outer": Q, "inner": NQ, "loading": False, "registered": True}
     assert marker.stat().st_size == 1  # the sibling body ran exactly once (no _loading guard re-runs it)

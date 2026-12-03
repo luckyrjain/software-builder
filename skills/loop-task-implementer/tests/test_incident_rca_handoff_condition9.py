@@ -97,6 +97,9 @@ def test_every_origin_key_in_reviewer_md_condition_9_is_in_the_doc():
 def test_condition_9_section_states_the_three_path_additions_and_the_shared_prefix():
     section = _section()
     assert [pattern for pattern in _ADDITIONS if pattern not in section] == []
+    # The extension paragraph exists and adds exactly these three: a fourth pattern there would widen I05's allowance.
+    assert section.count(_EXTENSION_PARAGRAPH) == 1
+    assert _additions(section) == set(_ADDITIONS)
     assert _S4 in _collapse(section)
 
 
