@@ -5,6 +5,7 @@ Load **one reference file at a time** when the active workflow phase points to i
 | When | Read |
 |------|------|
 | Report — building `TECH_DEBT_ASSESSMENT.md` | [report-format.md](report-format.md) |
+| Report — building the `Handoff offers` section | [tech-debt-handoff.md](../../../docs/skill-framework/shared/tech-debt-handoff.md) |
 | Post-install check | [smoke-test.md](smoke-test.md) |
 
 Framework: [confidence-bands.md](../../../docs/skill-framework/shared/confidence-bands.md) ·

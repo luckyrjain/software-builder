@@ -35,6 +35,8 @@ Routing table: [skill-routing.md](../../docs/skill-framework/shared/skill-routin
 **`TECH_DEBT_ASSESSMENT.md`** — spec: [reference/report-format.md](reference/report-format.md). A ranked
 table (Item, Business impact, Engineering drag, Operational risk, Effort, Priority score, Priority) sorted
 by priority score descending, plus a one-line rationale per item.
+A `Handoff offers` section gives each `Now` or `Next` item one outcome per
+[tech-debt-handoff.md](../../docs/skill-framework/shared/tech-debt-handoff.md); nothing is filed or run.
 
 ## Required inputs
 
@@ -73,6 +75,8 @@ Full matrix: [cross-skill-escalation.md](../../docs/skill-framework/shared/cross
 |-----------------------|------------|
 | A "Now" item is really a multi-service migration | **migration-program-manager** |
 | A "Now" item is really a resource/cost problem | **cost-optimization-sprint-planner** |
+| A `Now` or `Next` item got a `Loop offer` | **architecture-remediation-loop** |
+| A person read a ticket draft, accepts that the configured `tracker_query` may select it for unattended work, and will file it | **backlog-runner** |
 
 ## Post-actions
 
