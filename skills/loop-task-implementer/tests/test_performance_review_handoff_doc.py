@@ -353,14 +353,17 @@ def test_bounds_and_budget_tables_are_executed_against_the_validator():  # H09
         assert tuple(float(item) for item in accepted[key].split(separator)) == values, key
 
 
-def test_status_paragraph_says_nothing_dispatches_this_handoff_until_c4f():  # H10
-    # C4f removes or rewrites the Status paragraph and must change this test in the same commit, so the removal is
-    # forced, not forgotten.
+def test_status_paragraph_states_the_wired_state_and_its_limits():  # H10
     _assert_sentences(
         "## Status",
-        "Nothing dispatches this handoff, and no task may be authored from it, until C4f lands.",
-        "The two escalation rows and the docs/README.md routing line ship with C4f.",
+        "The handoff is wired into the `loop-task-implementer` workflow, and the two escalation rows and the "
+        "docs/README.md routing line are in place.",
+        "No workflow step calls `classify_performance_finding`",
+        "Gating is Orchestrator, Reviewer and Builder instruction text, not validator code.",
+        "The provisioning procedure has not been run end to end against a real venv and a real project install.",
     )
+    # Nothing in the doc still speaks of the wiring as future work.
+    assert not re.search(r"C4[ef]", _text())
 
 
 def test_doc_pins_the_finding_text_composition():  # H11
@@ -387,13 +390,27 @@ def test_doc_carries_the_parent_envelope_lint_and_completion_requirements():  # 
     )
     _assert_sentences(
         "## Completion rule and acceptance packet",
-        "A finding rejected, or accepted as REBUTTED, satisfies the completion rule only if the Lens B "
+        "A finding rejected, or accepted as REBUTTED, satisfies the completion rule only if the gate "
         "result for the current head and merge-base is IMPROVED and the human acceptance quotes the head SHA.",
         "There is no human override inside the loop: a human may merge manually, outside the gate, with the "
         "gap visible in the completion report.",
-        # S12 names C4f; C4f rewrites it together with the completion-rule label in the same commit.
-        "A Lens B report with no result for the current head is handled by C4f: the Orchestrator "
-        "synthesizes an unresolved finding and the positive rule blocks completion.",
+        "A task with no gate result for the current head is blocked: the Orchestrator records an unresolved "
+        "item (`orchestrator.md` §6a) and the positive rule blocks completion.",
+        # The positive rule R of the C4f spec (3.3) and the one sentence that defines "gate result".
+        "The **gate result** is the projection the Orchestrator reads with `read-result` from its own `compare` "
+        "run (`orchestrator.md` §6a); Lens B judges it.",
+        "A gated task completes only if the gate result this Orchestrator session read with `read-result` for "
+        "the current head and the current merge-base is `IMPROVED`, and a human acceptance of the benchmark and "
+        "the fix, quoting that `head_commit`, is recorded.",
+        "A missing result counts as unresolved.",
+        "Until both hold the Orchestrator keeps `security_sensitive_needs_evidence_unresolved` at 1 or more "
+        "**whether or not Lens B raised an item**.",
+        "A rejected or rebutted finding, or any other residual-risk acceptance, satisfies nothing",
+        "`autonomous_merge_authorized` and `allowed_actions.merge` are treated as `false` for a gated task.",
+        "**On resume** the stored gate result and acceptance are discarded, the pins are gone, and the gate "
+        "runs again; without the caller's `expected_harness_sha256` a resumed task has no result and goes to a "
+        "human.",
+        "invalidates both lens approvals and the gate result and acceptance",
     )
 
 
@@ -402,19 +419,20 @@ def test_doc_carries_the_parent_envelope_lint_and_completion_requirements():  # 
     [
         (
             "## Status",
-            "C4f also extends Reviewer condition 9 to performance tasks: the origin set gains "
-            "`performance_review_origin: true` and any `benchmark_gate` key, and the path set gains "
+            "Reviewer condition 9 applies to performance tasks too: its origin set includes "
+            "`performance_review_origin: true` and any `benchmark_gate` key, and its path set includes "
             "`migrations/**`, `alembic/**` and `*.sql`",
         ),
         (
             "## Disclosed residuals",
-            "condition 9, once C4f extends it to performance tasks (today it gates only incident_rca_origin)",
+            "For infrastructure the stops are condition 9, which gates performance tasks as well as "
+            "incident_rca_origin ones, on the PR's real changed paths, and human acceptance.",
         ),
         (
             "## Completion rule and acceptance packet",
             "The expected `harness_sha256` is pinned from a trusted copy of the harness, never taken from a "
             "result, and a result whose `harness_sha256` differs from it never satisfies the completion rule. "
-            "C4f wires this enforcement.",
+            "`orchestrator.md` §4 takes that value and `read-result` (§6a step 7) enforces it.",
         ),
         (
             "## Completion rule and acceptance packet",
@@ -425,7 +443,10 @@ def test_doc_carries_the_parent_envelope_lint_and_completion_requirements():  # 
             "A result with `trace_fault` set, or `trace_mismatch_seen` true, is also shown to a human as a "
             "review signal, whatever its row says",
         ),
-        ("## Gate-result outcome table", "C4f wires this signal."),
+        (
+            "## Gate-result outcome table",
+            '`reviewer.md` "Benchmark gate" and `orchestrator.md` §6a step 11 apply this signal.',
+        ),
         (
             "## Gate and symbol",
             "that function rejects a `Location` whose file has a non-`.py` extension, but an extensionless file "
@@ -445,6 +466,29 @@ def test_doc_carries_the_parent_envelope_lint_and_completion_requirements():  # 
         ("## Obligations on the caller of compare", "remove every `__pycache__` and `.pyc` under the venv's site-packages"),
         ("## Obligations on the caller of compare", "byte-compile its stdlib before the first `snapshot-venv`"),
         ("## Obligations on the caller of compare", "Each project venv is CPython >= 3.12."),
+        (
+            "## Obligations on the caller of compare",
+            "The Orchestrator mints and holds each side's snapshot and interpreter pins before that side's "
+            "project install; the requirement set installs before them.",
+        ),
+        (
+            "## Obligations on the caller of compare",
+            "Read the outcome through `read-result`, giving it expected values the caller holds itself.",
+        ),
+        ("## Obligations on the caller of compare", "Dependency requirements come from the base commit only"),
+        (
+            "## Obligations on the caller of compare",
+            "A line there that names a local path, is editable, or names a VCS or URL source fails provisioning",
+        ),
+        ("## Disclosed residuals", "run as the Orchestrator's user. They can read and write whatever that user can"),
+        ("## Disclosed residuals", "Only a separate OS user or a disposable container without credentials closes this."),
+        (
+            "## Disclosed residuals",
+            "Gating is not validator-enforced; stripping both keys before first selection is undetectable.",
+        ),
+        ("## Disclosed residuals", "The base can move after `READY`."),
+        ("## Disclosed residuals", "Retry counts are lost on resume"),
+        ("## Disclosed residuals", "The procedure has not been run end to end."),
         ("## Disclosed residuals", "a same-named decoy and branches inside one line"),
         ("## Disclosed residuals", "detection of the trace run itself, are not detected"),
         ("## Disclosed residuals", "Condition 9 is a set of infrastructure paths, not a control for security weakening."),
@@ -453,16 +497,20 @@ def test_doc_carries_the_parent_envelope_lint_and_completion_requirements():  # 
             "Condition 7 will not normally fire here: it reads only the task's own `scope` and `acceptance_criteria`, "
             "synthesized from the area and a capped `Location`, and never the diff.",
         ),
-        ("## Disclosed residuals", "Until C4f the only stop specific to security weakening is human review"),
-        ("## Disclosed residuals", "an uppercase version suffix on a short stem, `useAESV2`"),
         (
+            "## Disclosed residuals",
+            "The stops specific to security weakening are the Lens A instruction of `reviewer.md` against a "
+            "speed-up that removes or loosens validation, authorization, escaping or cryptographic-parameter "
+            "code, and human review",
+        ),
+        ("## Disclosed residuals", "an uppercase version suffix on a short stem, `useAESV2`"),
+        (  # the post-run-check note (C4f spec D3)
             "## Gate-result outcome table",
             "A result of the post-run check (`ISOLATION_REJECTED` or `EXPORT_REJECTED` at stage `ran`) replaces the "
-            "ending, so that result sets neither `trace_fault` nor a pending `trace_mismatch_seen`: read `trace`.",
-        ),
-        (
-            "## Gate-result outcome table",
-            "A pending count mismatch is still visible there; a trace run that failed on one side leaves `trace` null",
+            "ending and keeps its own result, reason, detail and stage, but it carries the trace signals of what it "
+            "replaces: `trace_mismatch_seen` is true for a pending count mismatch or a replaced `TRACE_MISMATCH` "
+            "ending, whatever its `trace`; the replaced ending's `trace_fault` is kept; and a replaced "
+            "`TRACE_MISMATCH` with a null `trace` also sets `trace_fault` to its side when that is `base` or `head`.",
         ),
         (
             "## Completion rule and acceptance packet",
