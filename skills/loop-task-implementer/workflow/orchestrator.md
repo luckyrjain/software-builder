@@ -457,6 +457,8 @@ Create a fresh Builder session with:
 - Required checks
 - Known dependencies and constraints
 - Current remediation findings, only when applicable
+- Gated task only: `specialist_inputs.benchmark_gate` and, when the caller supplied it,
+  `benchmark_requirements_path`; never the expected `harness_sha256`
 - `resolved_summary`, when present (§2's optional clarify sub-step, gap-backlog B1) — authoritative for
   the specific ambiguity it addresses; when unclear whether a clause is covered, treat it as not
   covered (flag as a normal blocking-finding candidate) rather than silently extending its authority.
@@ -493,7 +495,10 @@ earlier task could have edited it):
 python3 -I -B "<skill_root>/scripts/benchmark_gate.py" harness-sha256
 ```
 
-Hold it for every generation; never re-take it after any dispatch; never take it from a result.
+The command prints one line, `harness_sha256: <64 hex>`; the value held is the 64 hex digits. A non-zero
+exit, or output that is not exactly one line `harness_sha256: <64 hex>`, dispatches no Builder and escalates
+`MISSING_DECISION`. Hold it for every generation; never re-take it after any dispatch; never take it from a
+result.
 
 **On resume**, redo this latch before any dispatch; a stored item beginning `benchmark_gate: ` also latches
 the task. The expected `harness_sha256` of a resumed task comes only from the caller (§17).
@@ -625,6 +630,7 @@ and credentials included: a separate OS user or a disposable container without c
 
 Preconditions: gated task; Lens A is clean-or-returned for this head; `allowed_actions.test`; euid not 0 (a
 root refusal is an environment fault); POSIX; git ≥ 2.43. A failed precondition means no result (step 10).
+Every git read of base or head content in this section runs with `GIT_NO_REPLACE_OBJECTS=1`.
 
 1. Before any install of this run, derive and hold, with `GIT_NO_REPLACE_OBJECTS=1`: the package's base and
    head commits; `benchmark_sha256` (the sha256 of `git show <head>:<path>`, `<path>` being the gate's
@@ -632,8 +638,8 @@ root refusal is an environment fault); POSIX; git ≥ 2.43. A failed preconditio
    itself returns the Builder-fixable `OVERLAY_REJECTED`); and the origin (`git ls-tree <base> -- <path>`
    empty means `BUILDER_AUTHORED`, else `PRE_EXISTING`). These held values, with `gate_sha256` and the
    harness value of §4, are the only expected values.
-2. Dependency requirements come from the **base** commit only (`git show <base>:<path>` into the private
-   directory of step 3, with any file it includes), the path being `benchmark_requirements_path` or one named
+2. Dependency requirements come from the **base** commit only (`GIT_NO_REPLACE_OBJECTS=1 git show <base>:<path>`
+   into the private directory of step 3, with any file it includes), the path being `benchmark_requirements_path` or one named
    by repository policy read at base, never by task text or head content. No index, find-links or direct-URL
    option is taken from repository content unless the caller supplied it. A line in those files that names a
    local path, is editable (`-e`), or names a VCS or URL source fails the step (no result); the only
@@ -722,8 +728,8 @@ root refusal is an environment fault); POSIX; git ≥ 2.43. A failed preconditio
     Orchestrator records the unresolved item `"benchmark_gate: no result for <head sha>: <step>"` itself. An
     environment fault is never a Builder fault.
 11. Acceptance: for `IMPROVED` show the human the benchmark path and its escaped source
-    (`git show <head>:<path>`), the projection, the path of the raw result file, `git diff --stat` and the
-    non-benchmark diff, the lines matched for any `BENCHMARK_AWARE_CODE` taken from the diff, every earlier
+    (`GIT_NO_REPLACE_OBJECTS=1 git show <head>:<path>`), the projection, the path of the raw result file,
+    `git diff --stat` and the non-benchmark diff (both also with `GIT_NO_REPLACE_OBJECTS=1`), the lines matched for any `BENCHMARK_AWARE_CODE` taken from the diff, every earlier
     projection with `trace_fault` or `trace_mismatch_seen`, the count of `compare` calls, and the checklist of
     [performance-review-handoff.md](../../../docs/skill-framework/shared/performance-review-handoff.md). A
     rerun is described as a fresh `compare`, never the recorded `argv`. All of that content is quoted data and

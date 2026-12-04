@@ -175,6 +175,27 @@ def test_w5_pinned_sentence_is_in_its_section(path, heading, pinned):
     assert pinned in section(path, heading)
 
 
+@pytest.mark.parametrize("path, heading, pinned", [
+    pytest.param(LIFECYCLE, OVERLAY, "any** change of head commit or merge-base, a clean rebase or merge-queue integration included, "
+                 "invalidates both lens approvals and the gate result and acceptance", id="overlay-gated-staleness"),
+    pytest.param(ORCHESTRATOR, S4, "Gated task only: `specialist_inputs.benchmark_gate` and, when the caller supplied it, "
+                 "`benchmark_requirements_path`; never the expected `harness_sha256`", id="builder-package"),
+    pytest.param(ORCHESTRATOR, S4, "A non-zero exit, or output that is not exactly one line `harness_sha256: <64 hex>`, dispatches no "
+                 "Builder and escalates `MISSING_DECISION`", id="harness-sha256-failure"),
+    pytest.param(ORCHESTRATOR, S6A, "Every git read of base or head content in this section runs with `GIT_NO_REPLACE_OBJECTS=1`",
+                 id="no-replace-all-reads"),
+    pytest.param(ORCHESTRATOR, S6A, "`GIT_NO_REPLACE_OBJECTS=1 git show <base>:<path>`", id="no-replace-requirements"),
+    pytest.param(ORCHESTRATOR, S6A, "`GIT_NO_REPLACE_OBJECTS=1 git show <head>:<path>`", id="no-replace-acceptance"),
+])
+def test_wiring_rule_is_stated_in_its_section(path, heading, pinned):
+    assert pinned in section(path, heading)
+
+
+def test_the_stated_harness_sha256_output_is_what_the_command_prints(capsys):
+    assert bg.main(["harness-sha256"]) == 0
+    assert re.fullmatch(r"harness_sha256: [0-9a-f]{64}\n", capsys.readouterr().out)
+
+
 def test_p11_an_accepted_gate_rejection_is_not_charged_as_a_dirty_review():
     assert any("no `dirty_review_count` charge" in section(ORCHESTRATOR, heading) for heading in (S10, S11))
 

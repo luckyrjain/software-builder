@@ -213,6 +213,9 @@ evidence; if it cannot provision, it says so. Every command needs `allowed_actio
    `harness-sha256` of the installed copy **before any dispatch** (weaker: an earlier task could have edited it).
    Hold it for every generation; never re-take it after any dispatch; never take it from a result. **On resume**,
    redo this latch before any dispatch; a stored item beginning `benchmark_gate: ` also latches the task.
+   The §4 Builder package of a gated task names `specialist_inputs.benchmark_gate` and, when supplied,
+   `benchmark_requirements_path`, never the expected `harness_sha256`. A non-zero exit of `harness-sha256`, or output
+   other than one `harness_sha256: <64 hex>` line, dispatches no Builder and escalates `MISSING_DECISION`.
 5. New `## 6a. Benchmark gate run` (3.4).
 6. §6 package: `Base commit` required for a gated task too; add the two `specialist_inputs` keys and, for Lens B,
    the projection or "no result".
@@ -240,6 +243,7 @@ caller's `expected_harness_sha256` a resumed task has no result and goes to a hu
 ### 3.4 `orchestrator.md` §6a, the gate run
 Preconditions: gated task; Lens A is clean-or-returned for this head; `allowed_actions.test`; euid not 0 (a root
 refusal is an environment fault); POSIX; git ≥ 2.43. A failed precondition means no result.
+Every git read of base or head content in §6a (steps 2 and 11 included) runs with `GIT_NO_REPLACE_OBJECTS=1`.
 1. Before any install of this run, derive and hold, with `GIT_NO_REPLACE_OBJECTS=1`: the package's base and head
    commits; `benchmark_sha256` (sha256 of `git show <head>:<path>`; if `git ls-tree <head> -- <path>` is empty, hold
    64 zeros and continue, so that `compare` itself returns the Builder-fixable `OVERLAY_REJECTED`); the origin (`git ls-tree <base> -- <path>`
@@ -309,6 +313,7 @@ refusal is an environment fault); POSIX; git ≥ 2.43. A failed precondition mea
 Lifecycle: rule R in full under "CI and completion", with the sentence that the earlier "human residual-risk
 acceptance resolves the item" does not apply to `benchmark_gate: ` items, which are counted into
 `security_sensitive_needs_evidence_unresolved` (a name stretch, no schema change). `workflow_version` unchanged.
+The overlay also states the gated §14 exception (3.3 item 10), because it is authoritative on freshness.
 Precedence rank 2 names the benchmark class and says counting it there gives it that rank on purpose.
 
 ## 4. Other files
