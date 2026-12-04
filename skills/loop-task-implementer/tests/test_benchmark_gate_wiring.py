@@ -6,6 +6,7 @@ pinned in the section that must state them. Design: docs/superpowers/specs/2026-
 
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import re
 import shlex
@@ -37,6 +38,11 @@ S14 = "## 14. Base updates and merge queue"
 S17 = "## 17. Completion gates"
 S19 = "## 19. Escalation report"
 OVERLAY = "## CI and completion"
+R_INPUTS = "## Inputs"
+R_GATE = "## Benchmark gate (performance-review-originated tasks)"
+R_BLOCKING = "## Blocking standard"
+R_LENS_A = "## Lens A — Safety and State"
+B_GATE = "### `benchmark_gate` handling"
 
 
 def _fenced(text: str) -> list[str]:
@@ -124,7 +130,13 @@ def test_w2_every_gate_command_line_parses_with_the_real_parser(line, monkeypatc
         assert args.side == "base"
 
 
-# W1 / D4: the orchestrator rows (the reviewer and builder rows complete W1)
+def test_w2_the_builder_runs_the_benchmark_once_at_head_and_once_on_the_base_tree():
+    lines = [shlex.split(line) for line in fenced_commands(BUILDER) if '/scripts/benchmark_gate.py" run-once' in line]
+    roots = [(tokens[tokens.index("--root") + 1], tokens[tokens.index("--side") + 1] if "--side" in tokens else "head") for tokens in lines]
+    assert roots == [("<repo>", "head"), ("<root>/base", "base")]
+
+
+# W1 / D4
 
 
 @pytest.mark.parametrize("heading, subcommand", [
@@ -221,3 +233,143 @@ def test_w6_the_gate_run_installs_requirements_then_snapshots_then_installs_the_
              for needle in ("-r <requirements>", "snapshot-venv", "--no-deps --no-build-isolation")]
     assert None not in first, f"a step 5 command is missing: {first}"
     assert first[0] < first[1] < first[2]
+
+
+def _subcommands(monkeypatch) -> list[str]:
+    """The subcommand names of the real parser of ``main``."""
+    captured = []
+
+    def capture(parser, *args, **kwargs):
+        captured.append(parser)
+        raise SystemExit(0)
+
+    monkeypatch.setattr(argparse.ArgumentParser, "parse_args", capture)
+    assert bg.main([]) == 0
+    (action,) = [action for action in captured[0]._actions if isinstance(action, argparse._SubParsersAction)]
+    return list(action.choices)
+
+
+def test_w1_every_subcommand_of_the_cli_has_a_command_line_in_the_workflow(monkeypatch):
+    subcommands = _subcommands(monkeypatch)
+    assert len(subcommands) == 10
+    invoked = {shlex.split(line)[4] for _, line in _gate_lines()}
+    assert [name for name in subcommands if name not in invoked] == []
+    assert any("/scripts/precompile_stdlib.py" in line for line in fenced_commands(ORCHESTRATOR))
+
+
+@pytest.mark.parametrize("path, heading, subcommand", [
+    (REVIEWER, R_GATE, "validate"), (BUILDER, B_GATE, "lint"), (BUILDER, B_GATE, "run-once"), (BUILDER, B_GATE, "export"),
+    (BUILDER, B_GATE, "fixed-parent"), (BUILDER, B_GATE, "cleanup"),
+])
+def test_w1_each_reviewer_and_builder_subcommand_has_a_command_line_in_its_named_section(path, heading, subcommand):
+    lines = _fenced(_raw_section(path, heading))
+    assert any(f'/scripts/benchmark_gate.py" {subcommand}' in line for line in lines), f"{subcommand} has no command line in {heading}"
+
+
+@pytest.mark.parametrize("path, allowed", [
+    (REVIEWER, {"validate"}), (BUILDER, {"export", "fixed-parent", "cleanup", "lint", "run-once"}),
+])
+def test_a_reviewer_or_builder_is_given_no_other_gate_command(path, allowed):
+    assert {shlex.split(line)[4] for name, line in _gate_lines() if name == path.name} == allowed
+
+
+def test_the_builder_installs_with_the_two_commands_of_the_gate_run():
+    """A Builder dispatch does not carry orchestrator.md: builder.md writes the venv and install commands out, equal to step 5's."""
+    def installs(commands: list[str]) -> list[str]:
+        return [line for line in commands if "-m venv" in line or "-m pip install" in line]
+
+    gate_run = installs(_fenced(_raw_section(ORCHESTRATOR, S6A)))
+    assert len(gate_run) == 3
+    builder = installs(_fenced(_raw_section(BUILDER, B_GATE)))
+    assert builder == [line.replace("<root>/head", "<root>/base") for line in gate_run]
+
+
+# W3, W4: the Reviewer's Blocking standard
+
+
+def _condition(number: int) -> str:
+    """The text of one numbered condition of the Blocking standard, whitespace-collapsed."""
+    body = _raw_section(REVIEWER, R_BLOCKING)
+    match = re.search(rf"^{number}\. .*?(?=^\d+\. |^Do not mark as blocking:)", body, re.M | re.S)
+    assert match, f"no condition {number}"
+    return " ".join(match.group(0).split())
+
+
+def _reasons(text: str) -> list[str]:
+    return re.findall(r"`([A-Z][A-Z_]+)`", text)
+
+
+def _handoff_doc_helpers():
+    path = Path(__file__).resolve().parent / "test_performance_review_handoff_doc.py"
+    spec = importlib.util.spec_from_file_location("handoff_doc_helpers_for_wiring_test", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_w3_the_blocking_standard_has_conditions_1_to_10():
+    body = _raw_section(REVIEWER, R_BLOCKING)
+    assert [int(number) for number in re.findall(r"^(\d+)\. ", body, re.M)] == list(range(1, 11))
+
+
+def test_w3_condition_10_lists_equal_the_blocking_rows_of_the_handoff_table():
+    doc = _handoff_doc_helpers()
+    rows = doc._table(doc._section("## Gate-result outcome table"), doc._OUTCOME_HEADER)
+    class_a, unconditional, builder_authored_only = set(), set(), set()
+    for reason, _, authored, existing, klass, *_ in rows:
+        if klass == "a":
+            assert authored == existing == "PROPOSED_BLOCKING", reason
+            class_a.add(reason)
+        elif klass == "b":
+            assert authored == "PROPOSED_BLOCKING", reason
+            (unconditional if existing == "PROPOSED_BLOCKING" else builder_authored_only).add(reason)
+
+    text = _condition(10)
+    part_a = text[text.index("**10(a)**"):text.index("**10(b)**")]
+    part_b = text[text.index("**10(b)**"):text.index("Each is an ordinary")]
+    named_a = _reasons(part_a[part_a.index("the result reason is"):])
+    start = part_b.index("the result reason is one of")
+    split = part_b.index("only when `benchmark_origin` is `BUILDER_AUTHORED`")
+    named_b = _reasons(part_b[start:split])
+    named_conditional = _reasons(part_b[split:].replace("`BUILDER_AUTHORED`", ""))
+    assert len(named_a + named_b + named_conditional) == len(set(named_a + named_b + named_conditional))
+    assert set(named_a) == class_a
+    assert set(named_b) == unconditional
+    assert set(named_conditional) == builder_authored_only
+
+
+@pytest.mark.parametrize("pinned", [
+    "`specialist_inputs.incident_rca_origin` is `true`", "`specialist_inputs.performance_review_origin` is `true`",
+    "carries a `specialist_inputs.benchmark_gate` key", "`migrations/**`", "`alembic/**`", "`*.sql`",
+    '`"incident_rca_infra: "`',
+])
+def test_w4_condition_9_names_the_three_origins_and_the_three_new_patterns(pinned):
+    assert pinned in _condition(9)
+
+
+def test_p19_lens_a_excepts_only_the_benchmark_file_from_the_benchmark_aware_code_rule():
+    assert "outside the gate's benchmark file" in section(REVIEWER, R_LENS_A)
+
+
+@pytest.mark.parametrize("path, heading, pinned", [
+    pytest.param(REVIEWER, R_INPUTS, "the `benchmark_gate_result` projection or the statement \"no result\"", id="reviewer-inputs"),
+    pytest.param(REVIEWER, R_GATE, "Exit `1` with a `REJECT:<code>` line is condition 10(a)", id="reviewer-reject"),
+    pytest.param(REVIEWER, R_GATE, "Exit `3` `NOT_GATED` on a task this section applies to, and any other ending, is `NEEDS_EVIDENCE`",
+                 id="reviewer-not-gated"),
+    pytest.param(REVIEWER, R_GATE, "Lens B runs no `compare`, `export` or install for the gate", id="lens-b-runs-nothing"),
+    pytest.param(REVIEWER, R_GATE, "A projection whose `head_commit` or `base_commit` differs from the package's is no result",
+                 id="stale-projection"),
+    pytest.param(REVIEWER, R_GATE, "Lens B always raises one gate finding when the package carries a result", id="one-gate-finding"),
+    pytest.param(REVIEWER, R_GATE, "`trace_fault` or `trace_mismatch_seen`", id="trace-signals"),
+    pytest.param(BUILDER, B_GATE, "come from the **base** commit only", id="builder-base-requirements"),
+    pytest.param(BUILDER, B_GATE, "`GIT_NO_REPLACE_OBJECTS=1 git show <base>:<path>`", id="builder-no-replace"),
+    pytest.param(BUILDER, B_GATE, "names a local path, is editable (`-e`), or names a VCS or URL source", id="builder-requirement-lines"),
+    pytest.param(BUILDER, B_GATE, "new empty directory as the working directory", id="builder-empty-directory"),
+    pytest.param(BUILDER, B_GATE, "`PYTHONPATH` is not base isolation", id="builder-pythonpath"),
+    pytest.param(BUILDER, B_GATE, "You never run `compare`, `snapshot-venv` or `harness-sha256`", id="builder-never-runs"),
+    pytest.param(BUILDER, B_GATE, "a `run-once` digest is not evidence", id="builder-digest"),
+    pytest.param(BUILDER, B_GATE, "Every command in this subsection needs `allowed_actions.test`", id="builder-allowed-test"),
+])
+def test_wiring_rule_is_stated_for_the_reviewer_and_builder(path, heading, pinned):
+    assert pinned in section(path, heading)
