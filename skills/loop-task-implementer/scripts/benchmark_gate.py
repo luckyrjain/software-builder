@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Validation, lint and statistics core of the performance-review -> loop-task-implementer benchmark gate (Epic C).
 
-**This module is not wired into anything yet.** It is delivered by a series of PRs for gap-backlog ticket C4 (C4a core, C4b lint,
-C4c-1a export, C4c-1b seal/cleanup, C4c-1c claim recovery, C4c-2 overlay/diff/venv check, C4d harness, C4e classifier/docs, C4f wiring); no
-workflow file, lifecycle validator or other script calls it until C4f. C4d is delivered in three parts: C4d-1 the measurement harness
+**Called from the loop's workflow text:** ``workflow/orchestrator.md`` §6a (the gate run; its §4 runs ``validate`` and ``harness-sha256``),
+``workflow/builder.md`` (``lint``, ``run-once`` and the base-isolated sanity run) and ``workflow/reviewer.md`` (``validate``). No lifecycle validator
+or other script calls it: the gating is workflow text, not validator code. It is delivered by a series of PRs for gap-backlog ticket C4 (C4a core,
+C4b lint, C4c-1a export, C4c-1b seal/cleanup, C4c-1c claim recovery, C4c-2 overlay/diff/venv check, C4d harness, C4e classifier/docs, C4f wiring).
+C4d is delivered in three parts: C4d-1 the measurement harness
 (``run_order``, ``side_env``, ``pytest_argv``, ``measure_paired``), C4d-2 the trace (``TRACE_PLUGIN_SOURCE``, ``trace_env``,
 ``trace_paired``) and C4d-3 ``compare`` (the pipeline of ``_compare_impl``: integrity checks, paired trace and measurement, post-run
 check, verdict), ``run_benchmark_once`` and the CLI commands ``compare`` and ``run-once``. C4e is the classifier and docs, C4f the workflow
-wiring.
+wiring and the CLI command ``read-result``.
 
 Sections, in file order: the gate's string-level validation (``benchmark_symbol_from_location``, ``validate_benchmark_command``,
 ``validate_benchmark_gate``, ``benchmark_target``); ``evaluate_paired_samples``; ``escape_diagnostic``; the AST lint
@@ -17,15 +19,18 @@ Sections, in file order: the gate's string-level validation (``benchmark_symbol_
 diff checks (``protected_path_diff``, ``token_tripwire``, ``diff_checks``, ``is_ancestor``); C4c-2c the venv hook check
 (``snapshot_venv``, ``interpreter_pin``, ``check_venv``); C4d-3 ``dependency_parity`` and ``verify_export_against_commit``; C4d-1 and C4d-2
 the measurement harness and the trace (``measure_paired``, ``trace_paired``); ``run_benchmark_once``; C4d-3 ``compare`` (vocabularies,
-``Side``, result assembly and writing, steps 1 to 13); the CLI.
+``Side``, result assembly and writing, steps 1 to 13); ``parse_compare_outcome`` and the C4f projection behind ``read-result``; the CLI.
 
-Calling order. The Orchestrator provisions HEAD FIRST (spec 2.5): for each side it creates the venv, runs ``snapshot-venv`` (which prints
-``snapshot_sha256`` and ``interpreter_sha256``; the Orchestrator itself holds these pins and never takes them from the Reviewer or from a file the
-provisioning step can write) BEFORE that side's install, then installs; it creates the base export and venv only after the
-head install has finished. Each export comes from ``export_tree`` (the dispatch root's marker pid defaults to the exporting process, so pass
-``--owner-pid`` when ``cleanup`` will run from another process). It then calls ``compare`` once per fresh pair of exports; a second call on the SAME exports only for the
-``COMPARE_RETRYABLE_AUTOMATIC`` triple and, after a human sets the flag, the ``COMPARE_RETRYABLE_WITH_HUMAN_FLAG`` triple (see "Reading the
-outcome"); every other outcome needs fresh exports. ``compare`` runs
+Calling order. The Orchestrator (``workflow/orchestrator.md`` §6a) provisions HEAD FIRST (spec 2.5). For the head side, in this order: it exports
+the head commit; creates the venv (``<interpreter> -I -m venv``); installs the requirement set, which comes from the base commit only; runs
+``snapshot-venv`` (which prints ``snapshot_sha256`` and ``interpreter_sha256``; the Orchestrator itself holds these pins and never takes them from the
+Reviewer or from a file the provisioning step can write) BEFORE that side's install of the project; installs the project editable only
+(``--no-deps --no-build-isolation -e``); and removes the bytecode under that venv's site-packages. It creates the base export and venv, the same way,
+only after the head install has finished. Each export comes from ``export_tree`` (the dispatch root's marker pid defaults to the exporting process, so
+pass ``--owner-pid`` when ``cleanup`` will run from another process). It then calls ``compare`` once per fresh pair of exports; a second call on the
+SAME exports only for the ``COMPARE_RETRYABLE_AUTOMATIC`` triple and, after a human sets the flag, the ``COMPARE_RETRYABLE_WITH_HUMAN_FLAG`` triple
+(see "Reading the outcome"); every other outcome needs fresh exports. It reads each outcome through ``read-result``, whose expected values are ones
+the Orchestrator holds itself. ``compare`` runs
 ``is_ancestor``, then the isolation checks of both sides (roots, interpreter pin, snapshots, ``check_venv``, ``dependency_parity``,
 ``verify_export_against_commit``), ``diff_checks`` and the host-load check, all before any export is modified; then ``repo_top_levels`` of the
 base export (after the install, so ``build/`` and ``dist/`` can join the lint allowlist: harmless, disclosed) and ``overlay_benchmark_file``;
@@ -34,36 +39,39 @@ immediately before the first child; ``trace_paired``; ``measure_paired``; a post
 after any path that started a child; and the verdict, written to ``out_path``. ``harness_sha256`` is computed at step 2 (both parts are fixed
 at import and at the first load of the validator, whose module body it therefore runs).
 
-Provisioning contract (spec 2.2 and 2.5; the Orchestrator's side, not enforced beyond what ``compare`` checks; head first, as above): each venv is created fresh
-and ``snapshot-venv`` runs BEFORE that side's install: it mints the snapshot and interpreter pins, and a pin is never re-minted after an
-install. The install uses ``--no-compile`` and runs with ``PYTHONDONTWRITEBYTECODE=1``, a fresh ``HOME`` and ``TMPDIR``, ``PIP_CONFIG_FILE=/dev/null``
-and ``PIP_NO_CACHE_DIR=1``, from pinned requirements (or a wheelhouse), ideally with no network, and installs the project EDITABLE ONLY (``dependency_parity`` fails closed on a non-editable project install). AFTER the install and before
-``compare``, every ``__pycache__`` and ``.pyc`` under the venv's site-packages is removed (``dependency_parity`` rejects bytecode there; the
-dependencies then compile on every run on both sides; the interpreter pin does not cover site-packages, so the removal leaves the pins valid).
+Provisioning contract (spec 2.2 and 2.5; the Orchestrator's side, not enforced beyond what ``compare`` checks; head first, as above): each venv is
+created fresh, the requirement set (from the base commit) installs into it, and ``snapshot-venv`` runs BEFORE that side's install of the project: it
+mints the snapshot and interpreter pins, and a pin is never re-minted after the project install. Both installs use ``--no-compile`` and run under
+``env -i`` with ``PYTHONDONTWRITEBYTECODE=1``, a fresh ``HOME`` and ``TMPDIR``, ``PIP_CONFIG_FILE=/dev/null`` and ``PIP_NO_CACHE_DIR=1``, preferably
+from a wheelhouse with no network. The project install is EDITABLE ONLY (``dependency_parity`` fails closed on a non-editable project install) and
+runs with ``--no-deps --no-build-isolation``, so the change's packaging metadata chooses nothing that is downloaded or installed. AFTER the project
+install and before ``compare``, every ``__pycache__`` and ``.pyc`` under the venv's site-packages is removed (``dependency_parity`` rejects bytecode
+there; the dependencies then compile on every run on both sides; the interpreter pin does not cover site-packages, so the removal leaves the pins
+valid).
 An interpreter that is not writable by the build user is preferred (a writable one needs ``--allow-writable-interpreter``, a human's signal, and
 shows in the ``RESULT:`` line). A writable interpreter's stdlib is also byte-compiled BEFORE the first ``snapshot-venv``
 (``<that interpreter> -I precompile_stdlib.py``, beside this file; it exits non-zero if a module outside test directories and the top-level ``site-packages`` is left uncompiled): the pin covers its ``__pycache__``, so the first import of a not-yet-compiled module
-by ANY process that may write bytecode there would otherwise end a later ``compare`` with ``INTERPRETER_CHANGED``. A stray-process census around the installs is recommended and not enforced here: it is the Orchestrator-side check for the
+by ANY process that may write bytecode there would otherwise end a later ``compare`` with ``INTERPRETER_CHANGED``. A stray-process census after each project install and after ``compare`` is recommended and not enforced here: it is the Orchestrator-side check for the
 accepted ``setsid`` residual [R1]. The harness's euid must not be 0: a euid-0 Orchestrator (e.g. Docker as root) gets ``INTERPRETER_WRITABLE`` on EVERY
 compare (root owns, and can write, every interpreter file, so the interpreter is never "non-writable") and every symlink alias is refused, so root is
-effectively unsupported unless a human passes ``--allow-writable-interpreter`` and the paths have no symlink hop; C4e must run the Orchestrator non-root
+effectively unsupported unless a human passes ``--allow-writable-interpreter`` and the paths have no symlink hop; C4f runs the gate only with a non-root euid
 (an alias or venv-hook refusal is an ENVIRONMENT fault, not a Builder fault). The same refusal (fail closed, alias paths only) can also come from a
 user-namespace remapped or rootless Docker where root appears as nobody, from ancestors on a bind mount owned by a CI user, from overlayfs with
-``st_nlink`` above 1, or from a euid-0 harness: route each as an environment fault, not a Builder fault. After ``compare`` the Orchestrator reads the result file ONCE into bytes, hashes
+``st_nlink`` above 1, or from a euid-0 harness: route each as an environment fault, not a Builder fault. After ``compare`` the Orchestrator runs ``read-result``, which reads the result file ONCE into bytes, hashes
 those bytes and compares the hash to the line's ``sha256=``, parses the SAME bytes, reads ``stage`` and ``detail`` only from those bytes (the
-``RESULT:`` line carries neither; ``INTERPRETER_WRITABLE`` needs its detail from the file) and checks the line's result, reason and ``interpreter_writable=`` against them (``parse_compare_outcome`` does it; the CLI
+``RESULT:`` line carries neither; ``INTERPRETER_WRITABLE`` needs its detail from the file) and checks the line's result, reason and ``interpreter_writable=`` against them (through ``parse_compare_outcome``; the ``compare`` CLI
 prints the line from the in-memory result and the hash of the bytes it wrote, never from a re-read of the file; a file rewritten afterwards no
-longer matches its line and must be ignored). It also pins the EXPECTED ``harness_sha256`` and requires each project venv to be CPython >= 3.12
+longer matches its line and must be ignored). The Orchestrator also pins the EXPECTED ``harness_sha256`` and requires each project venv to be CPython >= 3.12
 ([R2] and [R3] below). ``harness_sha256`` is a domain-separated, length-prefixed digest that ``sha256sum`` cannot reproduce: the
 ``harness-sha256`` subcommand prints it, and the expected value must be taken from a TRUSTED copy of the harness (the pinned release, or a run of
 ``harness-sha256`` in a clean checkout), NEVER from a previous ``compare`` result (that would be circular: a tampered harness vouches for itself).
 
 Reading the outcome (the contract of ``_cmd_compare``; ``parse_compare_outcome`` is the reference implementation of this
-protocol and C4e should call it, not re-write it): exit 0 is ``IMPROVED`` ONLY together with a valid ``RESULT: IMPROVED ...`` line whose
+protocol, and ``read-result``, the command the Orchestrator reads a result through, calls it): exit 0 is ``IMPROVED`` ONLY together with a valid ``RESULT: IMPROVED ...`` line whose
 ``sha256=`` matches the bytes of the result file; a bare exit 0 (``compare --help`` exits 0 and prints no ``RESULT:`` line) is NOT an ``IMPROVED``.
 Exit 1 is any other result, but an exit 1 WITHOUT a valid ``RESULT:`` line counts as exit 2; exit 2 (usage error, a raised ``BenchmarkGateError``,
 a crash) means any file at ``--out`` is to be IGNORED (the file can exist: ``compare`` writes it before the CLI validates the in-memory result).
-Retry budget and ``attempt`` (C4e owns the exact numbers, but must cap them): (a) ``HOST_BUSY_START`` is retried automatically on the SAME exports with
+Retry budget and ``attempt`` (C4f owns the exact numbers and caps them, in ``workflow/orchestrator.md`` §6a): (a) ``HOST_BUSY_START`` is retried automatically on the SAME exports with
 ``attempt`` unchanged, at most 3 retries per dispatch with a wait of at least 60 s between them; then the Orchestrator stops and reports ``INCONCLUSIVE``/``HOST_BUSY_START`` to the human.
 (b) ``attempt=2`` is the one allowed re-measure per task: a new Lens B dispatch on FRESH exports (head-first provisioning again), allowed only after a
 measured result with one of these re-measure reasons: ``NOISY``, ``INCONSISTENT``, ``BORDERLINE``. No other reason allows it
@@ -75,12 +83,12 @@ its verdict, or ``INVALID_INPUT``, is the result), or a ``HOST_BUSY_END``. ``TRA
 (even after all the timed rounds: ``WORKLOAD_TOO_SHORT``, a step-12 finding, a pending ``TRACE_MISMATCH``) are not: a fresh-export run after one is not the
 re-measure. The busy-start retries of (a), and a dispatch for a new head or merge-base, are not charged for being
 dispatches; if such a dispatch itself ends ``HOST_BUSY_END``, it spends the allowance. (c) ``compare`` validates
-``attempt`` as 1 or 2 and nothing more: the cap on the number of calls is enforced by C4e, not here. (d) The acceptance screen shows the count of ``compare`` results.
+``attempt`` as 1 or 2 and nothing more: the cap on the number of calls is enforced by C4f, not here. (d) The acceptance screen shows the count of ``compare`` results.
 Option abbreviations are refused (``allow_abbrev=False``: ``--allow-writable-i`` is a usage error, exit 2, not the human flag). Retry on the same
 exports is keyed on (reason, stage, detail), not on the reason alone, and two constants are the complete list: ``COMPARE_RETRYABLE_AUTOMATIC``
 (``HOST_BUSY_START``, retried by the Orchestrator itself) and ``COMPARE_RETRYABLE_WITH_HUMAN_FLAG`` (``INTERPRETER_WRITABLE``, detail of
 ``ISOLATION_REJECTED``, retried ONLY after a human sets ``--allow-writable-interpreter``: it must NEVER be auto-retried with the flag). Every other ``ISOLATION_REJECTED`` at ``pre_overlay`` (``INTERPRETER_CHANGED``, ``INTERPRETER_DIFFERS``,
-``SNAPSHOT_CHANGED``, ``DEPENDENCY_PARITY``, ``TRACKED_FILE_DIFFERS``, ...) is NOT: the pins precede the install, so it needs fresh provisioning
+``SNAPSHOT_CHANGED``, ``DEPENDENCY_PARITY``, ``TRACKED_FILE_DIFFERS``, ...) is NOT: the pins precede the project install, so it needs fresh provisioning
 (the other rows are in spec 2.3). Tamper signals: ``ISOLATION_REJECTED``/``EXPORT_CHANGED`` at stage ``ran`` is also what the spawn guard gives when a directory was replaced before a spawn (no measured fields): a human matter, never retried.
 
 The Orchestrator's wait is a provisioning-side budget and is NOT enforced by any deadline inside ``compare``: at least the gate cap (1800 s of
@@ -93,7 +101,7 @@ Known residuals of ``compare``: THIS list is the single source; spec 2.5 ("Discl
 a test pins that the labels match (numbers and short labels, not prose).
 [R1:setsid] Escaped ``setsid`` daemon: a head child can leave the process-group kill behind with fork + ``setsid``: a stray same-user daemon survives the run.
 Nothing detects it (there is no process census; page-cache effects included).
-[R2:harness-file] Harness file writable: it is writable by the same user, so C4e must pin the EXPECTED ``harness_sha256`` and compare it with the result's; and it
+[R2:harness-file] Harness file writable: it is writable by the same user, so C4f must pin the EXPECTED ``harness_sha256`` and compare it with the result's; and it
 should prefer a non-writable interpreter: bytecode written into a writable interpreter prefix between the pin and ``compare`` changes the pin's hash and
 gives ``INTERPRETER_CHANGED`` (``INTERPRETER_DIFFERS`` is a different fault: two sides on different interpreters, an interpreter inside a venv or an
 export, or a start-up probe that disagrees). Both are ``ISOLATION_REJECTED`` and NOT retryable on the same exports (see "Reading the outcome");
@@ -3513,7 +3521,7 @@ def _only_trusted_aliases(path: str) -> bool:
     """True when every symlink met while resolving the absolute lexical `path` (each hop followed, nested ones too) is trusted
     (`_link_is_trusted`: owned by ``_TRUSTED_LINK_UID``, with one name, in a root-owned directory only root can change; its ancestors too), and only when the harness does not
     itself run as root: with an effective uid of 0 the head child is root too, so a root-owned link is not distinct from the attacker's and
-    EVERY alias is refused (a root Orchestrator, e.g. Docker, must use paths without symlink hops; C4e must route that refusal, like a venv-hook
+    EVERY alias is refused (a root Orchestrator, e.g. Docker, must use paths without symlink hops; C4f must route that refusal, like a venv-hook
     refusal through an alias, as an ENVIRONMENT fault, not a Builder fault). A path string that goes through any other link is refused by the venv
     checks: a head child (same uid) could repoint or replace that link after the check and leave it there, and the spawn guard only re-checks
     resolved paths. A missing component ends the walk as accepted (nothing below it can be a link)."""
@@ -5296,7 +5304,7 @@ def run_benchmark_once(root: str, bin_dir: str, target: str, *, timeout_seconds:
 
 class Side(NamedTuple):
     """One side of a comparison: its export root and commit, its venv's ``bin`` directory, and the snapshot of that venv with the
-    sha256 pins the Orchestrator minted (``snapshot-venv``) before any install."""
+    sha256 pins the Orchestrator minted (``snapshot-venv``) before the project install."""
     root: str
     commit: str
     bin_dir: str
@@ -5360,14 +5368,14 @@ COMPARE_REASONS = {
 # Every reason a `compare` result can carry, and the result it belongs to.
 COMPARE_RESULT_OF_REASON = {reason: row[0] for reason, row in COMPARE_REASONS.items()}
 # The tokens a result's `detail` can start with: only what really is a detail (not every reason or refusal name). A published vocabulary for the
-# Orchestrator and C4e (tests and the spec pin it); no production code reads it back.
+# Orchestrator and C4f (tests and the spec pin it); no production code reads it back.
 COMPARE_DETAIL_TOKENS = tuple(dict.fromkeys(token for _, _, details in COMPARE_REASONS.values() for token in details if token))
 
 # THE retry rule, machine-readable (spec 2.3, "Retry on the same exports"): the `(reason, stage, detail)` triples of a `compare` result for
 # which a second `compare` on the SAME exports (always with a new `out_path`) can give another outcome. There are two sets because they are
 # retried by different actors: a busy host is waited out AUTOMATICALLY (capped: the module docstring, "Retry budget"); a writable interpreter is retried ONLY after a human has set
 # `--allow-writable-interpreter` (never automatically). Nothing else is retryable on the same exports: every other outcome is a function of the
-# exports, the venvs and their pins (all minted once, before the install), so only fresh provisioning can change it.
+# exports, the venvs and their pins (all minted once, before the project install), so only fresh provisioning can change it.
 COMPARE_RETRYABLE_AUTOMATIC = frozenset({
     ("HOST_BUSY_START", _PRE, ""),
 })
@@ -5375,7 +5383,7 @@ COMPARE_RETRYABLE_WITH_HUMAN_FLAG = frozenset({
     ("ISOLATION_REJECTED", _PRE, "INTERPRETER_WRITABLE"),
 })
 # The only reasons that allow the one per-task ``attempt=2`` re-measure on fresh exports (the parent design's rule). Not derived from the stage column of
-# ``COMPARE_REASONS``: that records where a run ended, not whether it may be measured again. C4e enforces the cap.
+# ``COMPARE_REASONS``: that records where a run ended, not whether it may be measured again. C4f enforces the cap.
 COMPARE_REMEASURABLE_REASONS = ("NOISY", "INCONSISTENT", "BORDERLINE")
 
 
@@ -6571,7 +6579,7 @@ def _cmd_snapshot_venv(args: argparse.Namespace) -> int:
 
 def _cmd_harness_sha256(_args: argparse.Namespace) -> int:
     """Print ``harness_sha256: <hex>`` (`harness_sha256()`), exit 0; 2 with the code on stderr when the harness cannot be digested. Run it in a
-    TRUSTED copy of the harness (the pinned release or a clean checkout) to get the EXPECTED value C4e compares with a `compare` result's; the value
+    TRUSTED copy of the harness (the pinned release or a clean checkout) to get the EXPECTED value C4f compares with a `compare` result's; the value
     of a previous `compare` result is never a source for it (circular)."""
     try:
         digest = harness_sha256()
@@ -6705,7 +6713,7 @@ def format_result_line(result: object, reason: object, interpreter_writable: obj
 
 
 def parse_compare_outcome(returncode: int, stdout: str, file_bytes: bytes | None) -> tuple[int, dict | None]:
-    """The REFERENCE READER of one ``compare`` run for C4e (spec 2.9; stdlib only): `(exit_code, parsed)`, the exit code the Orchestrator may act
+    """The REFERENCE READER of one ``compare`` run (spec 2.9; stdlib only), called by ``read-result`` (C4f): `(exit_code, parsed)`, the exit code the Orchestrator may act
     on and the parsed result file. `returncode` and `stdout` are the process's; `file_bytes` is the result file read ONCE into bytes (``None``
     when it does not exist). An exit 0 or 1 counts only with exactly ONE valid ``RESULT:`` line (the one `format_result_line` prints) whose ``sha256=`` is
     the hash of `file_bytes` and whose result, reason and ``interpreter_writable=`` (``n/a`` is the file's ``null``) equal those of the parsed file (and the

@@ -166,7 +166,7 @@ def test_the_provisioning_contract_and_the_c4e_write_back_list_name_the_two_pins
 RETRY_COMMON = ("attempt=2", "60 s", "fresh exports", "same exports", "attempt unchanged",
                 "spent by an attempt=2 measurement or by any host_busy_end result, whatever its attempt", "after either there is no further re-measure")
 RETRY_FULL = (*RETRY_COMMON, "at most 3 retries per dispatch", "one allowed re-measure per task", "spent by an attempt=2 measurement or by any host_busy_end result, whatever its attempt",
-              "after either there is no further re-measure", "if such a dispatch itself ends host_busy_end, it spends the allowance", "enforced by c4e",
+              "after either there is no further re-measure", "if such a dispatch itself ends host_busy_end, it spends the allowance",
               "count of compare results")
 
 
@@ -183,7 +183,9 @@ def test_the_retry_budget_and_the_attempt_semantics_are_stated_in_spec_2_3_the_m
     section_2_3 = spec[re.search(r"^###\s+2\.3\s", spec, re.M).start():re.search(r"^###\s+2\.4\s", spec, re.M).start()]
     deviations = spec[re.search(r"^##\s+9\.\s+Deviations", spec, re.M).start():]
     module = _docstrings(width)[0]
-    for where, text, keywords in (("spec 2.3", section_2_3, RETRY_FULL), ("module docstring", module, RETRY_FULL), ("spec 9", deviations, RETRY_COMMON)):
+    # the d3 spec is not rewritten for the wired state: it names C4e as the enforcer, the module docstring C4f
+    for where, text, keywords in (("spec 2.3", section_2_3, (*RETRY_FULL, "enforced by c4e")),
+                                  ("module docstring", module, (*RETRY_FULL, "enforced by c4f")), ("spec 9", deviations, RETRY_COMMON)):
         flat = _normal(text)
         for keyword in keywords:
             assert keyword in flat, f"{keyword!r} is missing from {where}"

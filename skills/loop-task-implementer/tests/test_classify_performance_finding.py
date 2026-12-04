@@ -976,10 +976,11 @@ def test_sibling_is_loaded_by_path_not_by_name(tmp_path):  # C29
 def test_the_module_docstring_does_not_call_condition_9_a_security_control():  # C39
     doc = " ".join(mod.__doc__.split())
     assert "the real control for both" not in doc
-    assert "today it gates only incident_rca_origin" in doc
+    assert "today it gates only incident_rca_origin" not in doc
+    assert "condition 9 gates incident_rca_origin and performance-review tasks" in doc
     assert "not a control for security weakening" in doc
     assert "Condition 7 will not normally fire here" in doc
-    assert "until C4f the only stop specific to security weakening is human review" in doc
+    assert "until C4f" not in doc
     assert "rests on condition 7" not in doc
 
 
