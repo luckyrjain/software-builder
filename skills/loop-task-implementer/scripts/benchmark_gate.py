@@ -4698,7 +4698,7 @@ def _guarded_signals() -> tuple:
 
 @contextlib.contextmanager
 def _with_signal_handlers():
-    """For CLI commands (main thread only; every CLI command installs it: ``compare``, ``run-once`` and ``cleanup``; the library functions
+    """For CLI commands (main thread only; every CLI command installs it: ``compare``, ``run-once``, ``cleanup`` and ``read-result``; the library functions
     ``compare`` and ``_run_once`` do not): SIGTERM, SIGHUP and SIGINT raise
     ``KeyboardInterrupt``, and the first one sets ``SIG_IGN`` for all three so a second cannot interrupt the cleanup. The previous
     handlers are restored in a ``finally``. A library caller on another thread must not use this (``signal.signal`` works only on the
@@ -6733,12 +6733,122 @@ def parse_compare_outcome(returncode: int, stdout: str, file_bytes: bytes | None
     return (returncode, parsed) if (returncode == 0) == improved else ignore
 
 
+# ---------------------------------------------------------------------------
+# C4f read-result: the only view of a `compare` result an AI Orchestrator reads
+# ---------------------------------------------------------------------------
+
+_PROJECTED_SHA256_KEYS = ("benchmark_sha256", "gate_sha256", "harness_sha256", "digest")
+_PROJECTED_INT_KEYS = ("attempt", "n", "repeats")
+_PROJECTED_NUMBER_KEYS = ("improvement", "mad_over_median", "min_improvement", "max_noise", "base_median_ns", "head_median_ns")
+_PROJECTED_BOOL_KEYS = ("trace_mismatch_seen", "interpreter_writable")
+
+
+def _trace_line_counts(trace: object) -> dict:
+    """``trace_base_lines`` and ``trace_head_lines``: the integer ``value`` of a side of kind ``lines``; ``None`` for a null ``trace`` or a side
+    of kind ``unavailable`` (its token is not printed). ``ValueError`` for any other shape."""
+    counts: dict = {"trace_base_lines": None, "trace_head_lines": None}
+    if trace is None:
+        return counts
+    for name in ("base", "head"):
+        side = trace.get(name) if type(trace) is dict else None
+        kind = side.get("kind") if type(side) is dict else None
+        if kind == "unavailable":
+            continue
+        if kind != "lines" or type(side.get("value")) is not int:
+            raise ValueError("trace")
+        counts[f"trace_{name}_lines"] = side["value"]
+    return counts
+
+
+def _result_projection(parsed: dict) -> dict:
+    """The allowlisted projection of a result ``parse_compare_outcome`` accepted (so ``result`` and ``reason`` are already a pair): every value is
+    a member of a closed set, matches a strict regex, or is a bool, an int or a finite number (``None`` where the key allows it). Nothing else of
+    the file is copied: no free text, argv, path or raw trace. ``ValueError`` for any value outside that, and for another schema or key set."""
+    def need(ok: bool, key: str) -> None:
+        if not ok:
+            raise ValueError(key)
+
+    need(set(parsed) == set(COMPARE_RESULT_KEYS) and parsed["schema"] == COMPARE_SCHEMA, "schema")
+    _, stages, details = COMPARE_REASONS[parsed["reason"]]
+    need(type(parsed["stage"]) is str and parsed["stage"] in stages, "stage")
+    need(_detail_allowed(parsed["detail"], details), "detail")
+    out = {key: parsed[key] for key in ("result", "reason", "stage", "detail")}
+    for key, allowed in _ENUM_FIELDS.items():
+        value = out[key] = parsed[key]
+        need(value is None or (type(value) is str and value in allowed), key)
+    for key in _PROJECTED_BOOL_KEYS:
+        value = out[key] = parsed[key]
+        need(value is None or type(value) is bool, key)
+    for key in ("base_commit", "head_commit"):
+        value = out[key] = parsed[key]
+        need(type(value) is str and _COMMIT_RE.fullmatch(value) is not None, key)
+    for key, pattern in (*((key, _SHA256_RE) for key in _PROJECTED_SHA256_KEYS), ("order_salt", _SALT_RE)):
+        value = out[key] = parsed[key]
+        need(value is None or (type(value) is str and pattern.fullmatch(value) is not None), key)
+    for key in _PROJECTED_INT_KEYS:
+        value = out[key] = parsed[key]
+        need(value is None or type(value) is int, key)
+    for key in _PROJECTED_NUMBER_KEYS:
+        value = out[key] = parsed[key]
+        need(value is None or (type(value) in (int, float) and math.isfinite(value)), key)
+    out.update(_trace_line_counts(parsed["trace"]))
+    return out
+
+
+def _expectation_failure(projection: dict, args: argparse.Namespace) -> str | None:
+    """The fixed stderr line for the first expected value the result does not satisfy, else ``None``. The commits must equal. The harness must
+    equal, except for a null one with ``UNSUPPORTED_PLATFORM``. The gate hash, the benchmark hash and the origin must equal when non-null, and
+    at stage ``ran`` must be non-null."""
+    for key, expected in (("base_commit", args.expect_base), ("head_commit", args.expect_head)):
+        if projection[key] != expected:
+            return f"EXPECT_MISMATCH {key}"
+    harness = projection["harness_sha256"]
+    if harness != args.expect_harness and not (harness is None and projection["reason"] == "UNSUPPORTED_PLATFORM"):
+        return "HARNESS_MISMATCH"
+    for key, expected in (("gate_sha256", args.expect_gate), ("benchmark_sha256", args.expect_benchmark),
+                          ("benchmark_origin", args.expect_origin)):
+        value = projection[key]
+        if (value is None and projection["stage"] == _RAN) or (value is not None and value != expected):
+            return f"EXPECT_MISMATCH {key}"
+    return None
+
+
+def _cmd_read_result(args: argparse.Namespace) -> int:
+    """Validate one ``compare`` outcome for a reader that must see no child-controlled text. ``--result-line`` is the ``RESULT:`` line the caller
+    took from the captured output of the ``compare`` process it started (its ``sha256=`` is the only binding of the file to the run), ``--result``
+    the result file, read ONCE (a regular file, not a symlink, at most ``_MAX_INPUT_BYTES``); ``parse_compare_outcome`` judges the three. Exit 0
+    (``IMPROVED``) or 1 (any other valid result) prints one ASCII JSON object, the projection of ``_result_projection``. Exit 2 prints nothing on
+    stdout and one fixed line on stderr: ``IGNORE_RESULT``, ``HARNESS_MISMATCH`` or ``EXPECT_MISMATCH <key>``. Owns the crash contract: any error,
+    ``KeyboardInterrupt`` included, is ``IGNORE_RESULT`` and exit 2. A usage error is argparse's exit 2; ``--help`` exits 0 and prints no JSON, so
+    a caller counts exit 0 or 1 only with the JSON, and success only with ``result`` equal to ``IMPROVED``."""
+    try:
+        with _with_signal_handlers():
+            data = _read_bounded(args.result, _MAX_INPUT_BYTES, nofollow=True)
+            if len(data) > _MAX_INPUT_BYTES:
+                raise ValueError("result file too large")
+            code, parsed = parse_compare_outcome(args.exit_code, args.result_line, data)
+            if parsed is None:
+                raise ValueError("not a result to act on")
+            projection = _result_projection(parsed)
+            failure = _expectation_failure(projection, args)
+            if failure is None:
+                print(json.dumps(projection, ensure_ascii=True, allow_nan=False, sort_keys=True))
+    except (BenchmarkGateError, OSError, ValueError, RecursionError, Exception, KeyboardInterrupt):
+        failure, code = "IGNORE_RESULT", 2
+    if failure is not None:
+        print(failure, file=sys.stderr)
+        return 2
+    return code
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point: ``validate`` (C4a), ``lint`` (C4b), ``export``, ``fixed-parent`` (C4c-1a), ``cleanup`` (C4c-1b, C4c-1c), ``snapshot-venv``
-    (C4c-2c), and ``compare`` and ``run-once`` (C4d-3). Every other subcommand lets an unexpected exception escape (Python exits 1); ``compare`` and
-    ``run-once`` own the crash contract: every error, ``KeyboardInterrupt`` included, becomes ``usage error: <CODE or INTERNAL>: <type>`` and
-    exit 2 (see ``_cmd_compare``). An unexpected crash in ``harness-sha256``, ``snapshot-venv``, ``fixed-parent`` and the other non-compare
-    subcommands is Python's uncaught exception and exits 1, so a caller must treat ANY non-zero exit of those as a failure. ``harness-sha256`` prints the harness digest. Reading contract for ``compare``: exit 0 is ``IMPROVED`` ONLY with a
+    (C4c-2c), ``compare`` and ``run-once`` (C4d-3), and ``read-result`` (C4f). ``compare``, ``run-once`` and ``read-result`` own a crash contract; every
+    other subcommand lets an unexpected exception escape (Python exits 1). In ``compare`` and
+    ``run-once`` every error, ``KeyboardInterrupt`` included, becomes ``usage error: <CODE or INTERNAL>: <type>`` and
+    exit 2 (see ``_cmd_compare``); in ``read-result`` it becomes the fixed line ``IGNORE_RESULT`` and exit 2 (see ``_cmd_read_result``, which prints
+    the validated projection of one ``compare`` result). An unexpected crash in ``harness-sha256``, ``snapshot-venv``, ``fixed-parent`` and the other
+    remaining subcommands is Python's uncaught exception and exits 1, so a caller must treat ANY non-zero exit of those as a failure. ``harness-sha256`` prints the harness digest. Reading contract for ``compare``: exit 0 is ``IMPROVED`` ONLY with a
     valid ``RESULT: IMPROVED ...`` line whose ``sha256=`` matches the file's bytes (``main`` returns an argparse ``SystemExit`` code unchanged, so
     ``compare --help`` is a bare exit 0 and NOT an ``IMPROVED``); exit 1 without a valid ``RESULT:`` line counts as 2, and exit 2 means
     any result file is to be IGNORED; ``INTERPRETER_WRITABLE`` must never be auto-retried with ``--allow-writable-interpreter``. ``parse_compare_outcome`` is the
@@ -6746,7 +6856,7 @@ def main(argv: list[str] | None = None) -> int:
     ``allow_abbrev=False``: an abbreviated option is a usage error (exit 2), never the human flag."""
     # `allow_abbrev=False` on the parser and on every subparser: an abbreviation such as `--allow-writable-i` must not set the human signal
     parser = argparse.ArgumentParser(prog="benchmark_gate.py", allow_abbrev=False,
-                                     description="Benchmark gate: validate, lint, export, fixed-parent, cleanup, snapshot-venv, harness-sha256, compare, run-once.")
+                                     description="Benchmark gate: validate, lint, export, fixed-parent, cleanup, snapshot-venv, harness-sha256, compare, run-once, read-result.")
     sub = parser.add_subparsers(dest="command", required=True)
     validate = sub.add_parser("validate", allow_abbrev=False, help="validate specialist_inputs.benchmark_gate")
     validate.add_argument("--specialist-inputs", required=True, metavar="FILE")
@@ -6799,6 +6909,14 @@ def main(argv: list[str] | None = None) -> int:
     run_once.add_argument("--bin", required=True, metavar="DIR", help="the venv's bin directory")
     run_once.add_argument("--side", choices=("base", "head"), default="head")
     run_once.set_defaults(func=_cmd_run_once)
+    read_result = sub.add_parser("read-result", allow_abbrev=False, help="validate one compare result and print its allowlisted fields (exit 0 IMPROVED, 1 any other valid result, 2 ignore or usage)")
+    read_result.add_argument("--exit-code", required=True, type=int, metavar="N", help="compare's exit code")
+    read_result.add_argument("--result-line", required=True, metavar="LINE", help="the RESULT line from compare's captured output")
+    read_result.add_argument("--result", required=True, metavar="FILE", help="compare's --out file")
+    for flag, metavar in (("base", "SHA"), ("head", "SHA"), ("harness", "HEX"), ("gate", "HEX"), ("benchmark", "HEX")):
+        read_result.add_argument(f"--expect-{flag}", required=True, metavar=metavar)
+    read_result.add_argument("--expect-origin", required=True, choices=("PRE_EXISTING", "BUILDER_AUTHORED"))
+    read_result.set_defaults(func=_cmd_read_result)
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:  # argparse exits 2 on usage errors (and 0 on --help)

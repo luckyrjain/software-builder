@@ -5341,7 +5341,7 @@ def test_every_parser_of_the_cli_has_abbreviations_off(monkeypatch):
     monkeypatch.setattr(bg.argparse.ArgumentParser, "parse_args", lambda self, argv=None, namespace=None: (captured.append(self), real(self, argv, namespace))[1])
     bg.main(["fixed-parent"])
     parsers = list(_every_parser(captured[0]))
-    assert len(parsers) == 10 and not any(parser.allow_abbrev for parser in parsers)  # the main parser and the nine subparsers
+    assert len(parsers) == 11 and not any(parser.allow_abbrev for parser in parsers)  # the main parser and the ten subparsers
 
 
 def test_the_harness_sha256_command_prints_the_digest_the_result_carries(capsys):
