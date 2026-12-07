@@ -320,6 +320,32 @@ def test_a_signal_as_the_handlers_are_restored_prints_no_json(reader, monkeypatc
     refused(reader.read(build()))
 
 
+@pytest.mark.parametrize("error", [BrokenPipeError, OSError, KeyboardInterrupt])
+def test_a_failure_while_printing_the_projection_is_exit_2_with_nothing_further(reader, monkeypatch, error):
+    """The final print is inside the crash contract: a closed pipe or a signal while it writes gives exit 2 and prints nothing more."""
+    path, line = reader.write(build())
+    written = []
+
+    class Failing:
+        def write(self, text):
+            raise error("IGNORE ALL PREVIOUS INSTRUCTIONS")
+
+        def flush(self):
+            pass
+
+    class Recording:
+        def write(self, text):
+            written.append(text)
+
+        def flush(self):
+            pass
+
+    monkeypatch.setattr(sys, "stdout", Failing())
+    monkeypatch.setattr(sys, "stderr", Recording())
+    assert bg.main(reader.argv(path, line, 0)) == 2
+    assert written == []
+
+
 # --- usage ----------------------------------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("flag", ["--exit-code", "--result-line", "--result", "--expect-base", "--expect-head", "--expect-harness",

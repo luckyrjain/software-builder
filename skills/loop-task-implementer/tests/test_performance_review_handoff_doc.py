@@ -524,6 +524,9 @@ def test_doc_carries_the_parent_envelope_lint_and_completion_requirements():  # 
         ("## Disclosed residuals", "an undeclared import, or a module only an extra provides, still fails only at run"),
         ("## Disclosed residuals", "A daemon started by a head build hook can alter the base venv before its pins are taken"),
         ("## Disclosed residuals", "The result's `digest` and the trace line counts are values the child chooses"),
+        ("## Completion rule and acceptance packet", "is excluded and closes only by an explicit human decision quoting it."),
+        ("## Obligations on the caller of compare", "every file is mirrored under a fresh `<private>/req/` by its path in the"),
+        ("## Obligations on the caller of compare", "or a `grep` exit other than 0 or 1, is no result"),
         (  # the post-run-check note (C4f spec D3)
             "## Gate-result outcome table",
             "A result of the post-run check (`ISOLATION_REJECTED` or `EXPORT_REJECTED` at stage `ran`) replaces the "

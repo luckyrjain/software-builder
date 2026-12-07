@@ -6833,7 +6833,8 @@ def _cmd_read_result(args: argparse.Namespace) -> int:
     stdout and one fixed line on stderr: ``IGNORE_RESULT``, ``HARNESS_MISMATCH`` or ``EXPECT_MISMATCH <key>``. Owns the crash contract: any error,
     ``KeyboardInterrupt`` included, is ``IGNORE_RESULT`` and exit 2. A usage error is argparse's exit 2; ``--help`` exits 0 and prints no JSON, so
     a caller counts exit 0 or 1 only with the JSON, and success only with ``result`` equal to ``IMPROVED``. The JSON is built inside the
-    signal-handler block and printed only after it has ended, so an exit 2 never has JSON on stdout."""
+    signal-handler block and printed only after it has ended, so no failure of the reading leaves JSON on stdout; an ``OSError`` (a closed pipe
+    included) or ``KeyboardInterrupt`` during that print is exit 2 with nothing further printed (a part of the line may already be out)."""
     try:
         with _with_signal_handlers():
             data = _read_bounded(args.result, _MAX_INPUT_BYTES, nofollow=True)
@@ -6850,7 +6851,10 @@ def _cmd_read_result(args: argparse.Namespace) -> int:
     if failure is not None:
         print(failure, file=sys.stderr)
         return 2
-    print(output)
+    try:
+        print(output, flush=True)
+    except (OSError, KeyboardInterrupt):  # a closed pipe (BrokenPipeError) or a signal while writing: no result, nothing more printed
+        return 2
     return code
 
 

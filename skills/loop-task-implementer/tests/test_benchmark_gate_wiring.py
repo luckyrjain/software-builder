@@ -95,8 +95,9 @@ def _placeholder_value(flag: str) -> str:
 
 
 def _argv(line: str) -> list[str]:
-    """The arguments after the script path, each ``<...>`` placeholder replaced by a value keyed on the flag before it."""
-    tokens = shlex.split(line)
+    """The arguments after the script path, each ``<...>`` placeholder replaced by a value keyed on the flag before it. A trailing stderr
+    redirect of the one form ``2>"<path>"`` is dropped first: the shell, not the parser, takes it."""
+    tokens = shlex.split(re.sub(r' 2>"[^"]+"$', "", line))
     script = next(i for i, token in enumerate(tokens) if token.endswith("benchmark_gate.py"))
     argv, flag = [], ""
     for token in tokens[script + 1:]:
@@ -217,7 +218,7 @@ def test_w5_pinned_sentence_is_in_its_section(path, heading, pinned):
     pytest.param(LIFECYCLE, OVERLAY, "is closed as `REJECTED` with a rationale quoting the accepted `head_commit`", id="overlay-closing-rule"),
     pytest.param(LIFECYCLE, OVERLAY, "nothing closes them before the rule holds", id="overlay-closing-bound"),
     pytest.param(ORCHESTRATOR, S6A, "the `benchmark_gate: ` items are then closed as §9 says", id="acceptance-closes"),
-    pytest.param(ORCHESTRATOR, S6A, "a match (its exit 0: a submodule left empty or an LFS pointer left unresolved) is no result (step 10), "
+    pytest.param(ORCHESTRATOR, S6A, "a match (a submodule left empty or an LFS pointer left unresolved) is no result (step 10), "
                  "an environment fault, never a Builder finding", id="export-note"),
     pytest.param(ORCHESTRATOR, S6A, "a missing declared runtime requirement fails the base side's `pip check` (step 5)", id="pip-check-step-2"),
     pytest.param(ORCHESTRATOR, S6A, "On the base side only, after its project install and before its bytecode removal, `pip check` runs",
@@ -233,6 +234,15 @@ def test_w5_pinned_sentence_is_in_its_section(path, heading, pinned):
     pytest.param(ORCHESTRATOR, S6A, "`grep -q` on that file only matches `claimed root is locked by another process`", id="cleanup-grep"),
     pytest.param(ORCHESTRATOR, S6A, "how far the merge-base is behind the base-branch tip", id="acceptance-base-lag"),
     pytest.param(ORCHESTRATOR, S_RECHECK, "a gated task keeps §7's order", id="recheck-keeps-lens-order"),
+    pytest.param(ORCHESTRATOR, S6A, "`grep -q` exit 0 is a match; exit 1 is no match and the run goes on; any other exit (the file missing or "
+                 "unreadable) is no result", id="export-grep-fails-closed"),
+    pytest.param(ORCHESTRATOR, S6A, "any other exit of that `grep -q` (the file missing or unreadable) is handled as locked", id="cleanup-grep-fails-closed"),
+    pytest.param(ORCHESTRATOR, S6A, "mirrored under a fresh `<private>/req/` by its path in the base tree", id="requirements-mirror"),
+    pytest.param(ORCHESTRATOR, S6A, "an include that resolves outside the base tree is no result", id="include-outside-base"),
+    pytest.param(ORCHESTRATOR, S6A, "every unresolved tamper-signal item", id="acceptance-shows-tamper-items"),
+    pytest.param(ORCHESTRATOR, S9, "A tamper-signal item", id="closing-rule-excludes-tamper"),
+    pytest.param(ORCHESTRATOR, S9, "closes only by an explicit human decision quoting it", id="tamper-item-human-only"),
+    pytest.param(LIFECYCLE, OVERLAY, "closes only by an explicit human decision quoting it", id="overlay-tamper-item-human-only"),
 ])
 def test_wiring_rule_is_stated_in_its_section(path, heading, pinned):
     assert pinned in section(path, heading)
@@ -410,10 +420,12 @@ def test_p19_lens_a_excepts_only_the_benchmark_file_from_the_benchmark_aware_cod
     pytest.param(BUILDER, B_GATE, "which would otherwise be a checkout of the change", id="builder-relative-path-reason"),
     pytest.param(BUILDER, B_GATE, "the merge-base of your work and the base branch, derived with `GIT_NO_REPLACE_OBJECTS=1`",
                  id="builder-merge-base-no-replace"),
-    pytest.param(BUILDER, B_GATE, "a match (a submodule left empty or an LFS pointer left unresolved) means you cannot provision",
+    pytest.param(BUILDER, B_GATE, "a match (exit 0: a submodule left empty or an LFS pointer left unresolved) means you cannot provision",
                  id="builder-export-note"),
     pytest.param(BUILDER, B_GATE, "A `-r` or `-c` line naming a file inside the base tree is allowed", id="builder-includes"),
     pytest.param(BUILDER, B_GATE, "a missing declared runtime requirement fails `pip check`", id="builder-pip-check"),
+    pytest.param(BUILDER, B_GATE, "any other exit (the file missing or unreadable) also means you cannot provision", id="builder-grep-fails-closed"),
+    pytest.param(BUILDER, B_GATE, "mirrored under a fresh `<private>/req/` by its path in the base tree", id="builder-requirements-mirror"),
 ])
 def test_wiring_rule_is_stated_for_the_reviewer_and_builder(path, heading, pinned):
     assert pinned in section(path, heading)
@@ -422,6 +434,16 @@ def test_wiring_rule_is_stated_for_the_reviewer_and_builder(path, heading, pinne
 def test_the_builder_names_every_tripwire_token():
     text = section(BUILDER, B_GATE)
     assert [token for token in bg._TRIPWIRE_TOKENS if f"`{token.decode()}" not in text] == []
+
+
+def test_every_export_and_cleanup_line_sends_its_stderr_to_the_file_its_grep_reads():
+    for path in (ORCHESTRATOR, BUILDER):
+        lines = [line for line in fenced_commands(path) if re.search(r'benchmark_gate\.py" (export|cleanup) ', line)]
+        assert lines
+        for line in lines:
+            redirect = re.search(r' 2>"([^"]+)"$', line)
+            assert redirect, line
+            assert any(other.startswith("grep -q ") and other.endswith(f'"{redirect.group(1)}"') for other in fenced_commands(path)), line
 
 
 def test_both_export_logs_are_tested_for_notes():
