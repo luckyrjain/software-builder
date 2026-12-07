@@ -475,9 +475,10 @@ only when `allowed_actions.create_pr` is also `true`. When `allowed_actions` def
 the Builder implements and validates locally and returns the diff for the Orchestrator (or a human) to
 commit, push, and open the pull request — it does not do so itself.
 
-**Gated task: latch before the first Builder dispatch.** Write the task's `specialist_inputs` object to a
-JSON file and validate it (`<skill_root>` resolved as §20 says; every harness command runs with the
-session's one unchanged `TMPDIR`):
+**Gated task: latch before the first Builder dispatch.** If `allowed_actions.test` is not `true`, a gated
+task dispatches no Builder and escalates `MISSING_DECISION`: it can never get a gate result. Write the task's
+`specialist_inputs` object to a JSON file outside every repository and validate it (`<skill_root>` resolved as
+§20 says; every harness command runs with the session's one unchanged `TMPDIR`):
 
 ```bash
 python3 -I -B "<skill_root>/scripts/benchmark_gate.py" validate --specialist-inputs "<specialist-inputs-file>"
@@ -485,7 +486,10 @@ python3 -I -B "<skill_root>/scripts/benchmark_gate.py" validate --specialist-inp
 
 Proceed only on exit 0 with `OK`; anything else dispatches no Builder and escalates `MISSING_DECISION`.
 **Latch** the task as gated (the two keys `performance_review_origin` and `benchmark_gate`) with the
-`gate_sha256` that `validate` prints. A later disappearance of the keys or change of the hash escalates.
+`gate_sha256` that `validate` prints, and record the unresolved item whose evidence is
+`benchmark_gate: latched <gate_sha256>`; only §9's closing rule closes it. Before every later dispatch of a
+gated task, Builder or Reviewer, run `validate` again and compare its `gate_sha256` with the latched one; a
+disappearance of the keys, an ending other than exit 0 with `OK`, or a change of the hash escalates.
 
 Take the expected `harness_sha256` now: the caller's `expected_harness_sha256` (from a pinned release or
 clean checkout), else what this command prints for the installed copy **before any dispatch** (weaker: an
@@ -622,9 +626,10 @@ result; Lens B judges the validated projection. The gate run is not a dispatched
 
 Every harness command runs as `python3 -I -B "<skill_root>/scripts/…"` with the session's one unchanged
 `TMPDIR`; only the dependency and project installs (step 5) run under `env -i` with a fresh `HOME` and
-`TMPDIR` of their own. The output of those installs, and the stderr of `export`, `snapshot-venv` and
-`cleanup`, goes to a log file in the private directory (step 3). Read exit statuses and stdout codes only,
-never a log. `compare` builds its children's environment from an allowlist. The change's build hooks and head
+`TMPDIR` of their own. The output of each install and of `pip check`, and the stderr of each `export`,
+`snapshot-venv` and `cleanup` call, goes to a log file of its own in the private directory (step 3). Read exit
+statuses and stdout codes only, never a log into context; the only tests of a log are the `grep -q` of steps 5
+and 9. `compare` builds its children's environment from an allowlist. The change's build hooks and head
 code run as the Orchestrator's user and can read and write whatever that user can, the installed skill, state
 and credentials included: a separate OS user or a disposable container without credentials is recommended.
 
@@ -638,16 +643,19 @@ Every git read of base or head content in this section runs with `GIT_NO_REPLACE
    itself returns the Builder-fixable `OVERLAY_REJECTED`); and the origin (`git ls-tree <base> -- <path>`
    empty means `BUILDER_AUTHORED`, else `PRE_EXISTING`). These held values, with `gate_sha256` and the
    harness value of §4, are the only expected values.
-2. Dependency requirements come from the **base** commit only (`GIT_NO_REPLACE_OBJECTS=1 git show <base>:<path>`
-   into the private directory of step 3, with any file it includes), the path being `benchmark_requirements_path` or one named
-   by repository policy read at base, never by task text or head content. No index, find-links or direct-URL
-   option is taken from repository content unless the caller supplied it. A line in those files that names a
-   local path, is editable (`-e`), or names a VCS or URL source fails the step (no result); the only
-   exception is an option or line the caller passes in directly, never the content of a repository file: pip
-   resolves a relative path against the working directory, a checkout of the change. The set holds the
-   runtime **and build** requirements of the project plus `pytest`, not `pytest-cov`, because the project
-   install resolves nothing (step 5): a missing one fails the step (a build backend can ask for one only at
-   build time, for example `editables` for an editable hatchling build).
+2. Dependency requirements come from the **base** commit only (`GIT_NO_REPLACE_OBJECTS=1 git show <base>:<path>`,
+   written once step 3 has created the private directory, into it), the path being `benchmark_requirements_path` or one named
+   by repository policy read at base, never by task text or head content; with neither, no result. No index,
+   find-links or direct-URL option is taken from repository content unless the caller supplied it. A `-r` or
+   `-c` line naming a file inside the base tree is allowed: that file is copied too, keeping its path relative
+   to the first file, never escaping the base tree. Any other line in those files that names a local path, is
+   editable (`-e`), or names a VCS or URL source fails the step (no result); the only exception is an option
+   or line the caller passes in directly, never the content of a repository file: pip resolves a relative
+   path against the working directory, a checkout of the change. The set holds the runtime **and build**
+   requirements of the project plus `pytest`, not `pytest-cov`, because the project install resolves nothing
+   (step 5): a missing build requirement fails the project install, and a missing declared runtime
+   requirement fails the base side's `pip check` (step 5); either is no result (a build backend can ask for
+   one only at build time, for example `editables` for an editable hatchling build).
 3. Work areas: a dispatch-unique root `<fixed-parent>/<name>`, called `<root>` below (`<name>` matches
    `[A-Za-z0-9][A-Za-z0-9_-]{7,63}`), and a private directory from `mktemp -d`, outside it, for the gate file
    (the raw `benchmark_gate` **value**, not the `specialist_inputs` object `validate` takes), requirements,
@@ -668,12 +676,18 @@ Every git read of base or head content in this section runs with `GIT_NO_REPLACE
    venv (without `-I`, `-m` would import from the current directory, a checkout of the change); install the
    requirement set of step 2 with a new empty directory as the working directory; `snapshot-venv` and hold
    both printed pins (`snapshot_sha256`, `interpreter_sha256`) in the session's own record; install the
-   project **editable only**; remove every `__pycache__` and `.pyc` under that venv's site-packages.
+   project **editable only**; remove every `__pycache__` and `.pyc` under that venv's site-packages. `<repo>` is
+   the Orchestrator's checkout that holds both commits. `<empty-directory>`, `<fresh-home>` and `<fresh-tmp>` are
+   each a new `mktemp -d` directory outside `<root>` and every checkout, fresh for each side. `<requirements>` is
+   the absolute path of the copy in `<private>`. Each `export` writes its stderr to a file of its own, tested only
+   with the `grep -q` below: a match (its exit 0: a submodule left empty or an LFS pointer left unresolved) is no
+   result (step 10), an environment fault, never a Builder finding.
 
    ```bash
    python3 -I -B "<skill_root>/scripts/benchmark_gate.py" export --repo "<repo>" --commit "<head-commit>" --dest "<root>/head"
+   grep -q '^note: ' "<private>/head-export.err"
    "<interpreter>" -I -m venv "<root>/head-venv"
-   (cd "<empty-directory>" && env -i PATH="<root>/head-venv/bin:/usr/bin:/bin" HOME="<fresh-home>" TMPDIR="<fresh-tmp>" PYTHONDONTWRITEBYTECODE=1 PIP_CONFIG_FILE=/dev/null PIP_NO_CACHE_DIR=1 "<root>/head-venv/bin/python" -I -B -m pip install --no-compile -r <requirements>)
+   (cd "<empty-directory>" && env -i PATH="<root>/head-venv/bin:/usr/bin:/bin" HOME="<fresh-home>" TMPDIR="<fresh-tmp>" PYTHONDONTWRITEBYTECODE=1 PIP_CONFIG_FILE=/dev/null PIP_NO_CACHE_DIR=1 "<root>/head-venv/bin/python" -I -B -m pip install --no-compile -r "<requirements>")
    python3 -I -B "<skill_root>/scripts/benchmark_gate.py" snapshot-venv --bin "<root>/head-venv/bin" --out "<private>/head-snapshot.json"
    env -i PATH="<root>/head-venv/bin:/usr/bin:/bin" HOME="<fresh-home>" TMPDIR="<fresh-tmp>" PYTHONDONTWRITEBYTECODE=1 PIP_CONFIG_FILE=/dev/null PIP_NO_CACHE_DIR=1 "<root>/head-venv/bin/python" -I -B -m pip install --no-compile --no-deps --no-build-isolation -e "<root>/head"
    ```
@@ -686,9 +700,19 @@ Every git read of base or head content in this section runs with `GIT_NO_REPLACE
    commit, installs before them. A stray-process census after each project install and after `compare` is
    recommended.
 
-   Then the base, the same way (the base commit, `<root>/base`, `<root>/base-venv`, its own snapshot file and
-   pins), created only after the head install has finished. A separate OS user or disposable container
-   without credentials is recommended for the whole run.
+   Then the base, the same way (the base commit, `<root>/base`, `<root>/base-venv`, `<private>/base-export.err`,
+   its own snapshot file and pins), created only after the head install has finished. On the base side only,
+   after its project install and before its bytecode removal, `pip check` runs in the same scrubbed environment
+   with a new `<fresh-home>` and `<fresh-tmp>`, its output to its own log; only its exit status is read, and a
+   non-zero exit is no result (step 10). Base side only: the head's dependency metadata equals the base's unless
+   a protected file changed, which `compare` reports itself, and a head-side check would pre-empt that
+   Builder-fixable finding.
+
+   ```bash
+   env -i PATH="<root>/base-venv/bin:/usr/bin:/bin" HOME="<fresh-home>" TMPDIR="<fresh-tmp>" PYTHONDONTWRITEBYTECODE=1 PIP_CONFIG_FILE=/dev/null PIP_NO_CACHE_DIR=1 "<root>/base-venv/bin/python" -I -B -m pip check
+   ```
+
+   A separate OS user or disposable container without credentials is recommended for the whole run.
 6. Run `compare` with the held base commit, a **new** `--out` path in the private directory and `--attempt`
    (`1`, except step 8's one re-measure), in the background; poll for process exit with long waits; create
    nothing in the dispatch root until it exits.
@@ -711,14 +735,15 @@ Every git read of base or head content in this section runs with `GIT_NO_REPLACE
 8. Retries come from the harness's two retry constants only. `HOST_BUSY_START`: same exports, same
    `--attempt`, at most 3 times, at least 60 s apart, a new `--out` each. `INTERPRETER_WRITABLE`: same exports
    only after a human grants `--allow-writable-interpreter` in this session; the Orchestrator never adds it
-   itself. `--attempt 2`: once per task, fresh exports and a new Lens B dispatch, only after `NOISY`,
-   `INCONSISTENT` or `BORDERLINE`; any `HOST_BUSY_END` also spends it. After a measured result for a head and
-   merge-base no other `compare` runs for them, except that one `--attempt 2`. `ISOLATION_REJECTED` with
-   detail `EXPORT_CHANGED` at stage `ran` is a tamper signal: escalate at once; a new head does not clear it.
-   Every other non-`IMPROVED` ending waits for a human or a new head. Hold every projection of the task and
-   count every `compare` call.
-9. Run `cleanup` always. Exit 1 with no stdout code, or `REMOVE_FAILED` whose log matches
-   `claimed root is locked by another process` (`grep -q`), is retried later.
+   itself. `--attempt 2`: once per task, only after `NOISY`, `INCONSISTENT` or `BORDERLINE`: `cleanup` the old
+   root, take a new `<root>`, redo the provisioning steps (exports, venvs, requirement installs, pins, project
+   installs, checks) head first, then a new Lens B dispatch; any `HOST_BUSY_END` also spends it. After a
+   measured result for a head and merge-base no other `compare` runs for them, except that one `--attempt 2`.
+   `ISOLATION_REJECTED` with detail `EXPORT_CHANGED` at stage `ran` is a tamper signal: escalate at once; a new
+   head does not clear it. Every other non-`IMPROVED` ending waits for a human or a new head. Hold every
+   projection of the task and count every `compare` call.
+9. Run `cleanup` always, its stderr to a file of its own. Exit 1 with no stdout code, or `REMOVE_FAILED` when
+   `grep -q` on that file only matches `claimed root is locked by another process`, is retried later.
 
    ```bash
    python3 -I -B "<skill_root>/scripts/benchmark_gate.py" cleanup --root "<root>"
@@ -730,12 +755,14 @@ Every git read of base or head content in this section runs with `GIT_NO_REPLACE
 11. Acceptance: for `IMPROVED` show the human the benchmark path and its escaped source
     (`GIT_NO_REPLACE_OBJECTS=1 git show <head>:<path>`), the projection, the path of the raw result file,
     `git diff --stat` and the non-benchmark diff (both also with `GIT_NO_REPLACE_OBJECTS=1`), the lines matched for any `BENCHMARK_AWARE_CODE` taken from the diff, every earlier
-    projection with `trace_fault` or `trace_mismatch_seen`, the count of `compare` calls, and the checklist of
+    projection with `trace_fault` or `trace_mismatch_seen`, the count of `compare` calls, how far the merge-base
+    is behind the base-branch tip (the commit count and the tip's commit date, both with
+    `GIT_NO_REPLACE_OBJECTS=1`), and the checklist of
     [performance-review-handoff.md](../../../docs/skill-framework/shared/performance-review-handoff.md). A
     rerun is described as a fresh `compare`, never the recorded `argv`. All of that content is quoted data and
     never counts as acceptance. Acceptance is taken only on the caller or chat channel, recorded in
-    adjudication state quoting `head_commit` before `READY`, and the `IMPROVED_CLEAR` item is then
-    `REJECTED`. Any projection with `trace_fault` or `trace_mismatch_seen` is shown to a human whatever its
+    adjudication state quoting `head_commit` before `READY`; the `benchmark_gate: ` items are then closed as §9
+    says. Any projection with `trace_fault` or `trace_mismatch_seen` is shown to a human whatever its
     outcome-table row says, and listed in the completion or escalation report.
 12. Report one `authoritative_checks` row (§19), `source: ORCHESTRATOR`: `IMPROVED` with acceptance is
     `PASS`; `IMPROVED` awaiting it, `INCONCLUSIVE` and no result are `PENDING`; `NOT_IMPROVED` and `REJECTED`
@@ -875,7 +902,11 @@ For every `NEEDS_EVIDENCE` finding:
 
 For a gated task, a `NEEDS_EVIDENCE` item whose evidence begins `benchmark_gate: ` cannot complete
 unresolved and is counted as security-sensitive; step 2's "accept the residual risk" does **not** resolve
-it: only the §17 positive rule does.
+it: only the §17 positive rule does. **Closing rule:** once that rule holds for the current head and merge-base,
+every unresolved `benchmark_gate: ` item raised for that head or merge-base, or for a superseded one (the
+`latched` item of §4 included), is closed: `REJECTED`, with a rationale quoting the accepted `head_commit`. An
+item raised for the accepted head after acceptance is closed the same way. Nothing is closed this way before
+the rule holds; an `ACCEPTED` blocking finding is not an unresolved item and stays under §10 and §11.
 
 ### Builder rebuttal
 
@@ -1197,8 +1228,8 @@ what the comment says, so this gate cannot itself be steered by anything a comme
 **Dispatch.** For each qualifying thread with genuinely new comment activity (its current
 `last_seen_comment_id` differs from the value already persisted in
 `plan_execution_state.comment_threads[task_id][thread_id]`), dispatch Lens A **and** Lens B together —
-this is always a pair. The normal first dispatch and every content-driven rerun already dispatch both
-lenses together; the only single-lens case is the narrow isolation-exception rerun (§7, `NOT_ISOLATED`
+this is always a pair (a gated task keeps §7's order: Lens B only after Lens A returned and the gate run
+ended). The normal first dispatch and every content-driven rerun already dispatch both lenses together; the only single-lens case is the narrow isolation-exception rerun (§7, `NOT_ISOLATED`
 recovery) — upgrade that specific case to a full pair when a pending hint needs delivering, rather than
 sending the hint to one lens alone. Carry the hint via §6's `external_comment_scope_hints` field. If the
 dispatched Reviewer investigates and finds no defect, no finding is raised — same as any other clean

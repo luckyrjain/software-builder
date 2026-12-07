@@ -349,9 +349,8 @@ caller's `expected_harness_sha256` a resumed task has no result and goes to a hu
 
 For an `IMPROVED` result the Orchestrator's own derivations (the benchmark's origin, `benchmark_sha256`,
 `head_commit`, the merge-base, the gate hash and the expected `harness_sha256`) agree with the result:
-`read-result` refuses it otherwise. The gate result is stale on any change of the head commit or the merge-base:
-a clean rebase or a merge-queue integration included, such a change invalidates both lens approvals and the gate
-result and acceptance. This is a stated exception to §14 ("Base updates and merge queue") of
+`read-result` refuses it otherwise. Any change of head commit or merge-base, a clean rebase or merge-queue
+integration included, invalidates both lens approvals and the gate result and acceptance. This is a stated exception to §14 ("Base updates and merge queue") of
 [`orchestrator.md`](../../../skills/loop-task-implementer/workflow/orchestrator.md), which otherwise preserves lens approvals across a clean
 content-equivalent rebase.
 
@@ -368,6 +367,12 @@ There is no human override inside the loop: a human may merge manually, outside 
 the completion report.
 A task with no gate result for the current head is blocked: the Orchestrator records an unresolved item
 (`orchestrator.md` §6a) and the positive rule blocks completion.
+At the latch the Orchestrator also records an unresolved item with evidence `benchmark_gate: latched <gate_sha256>`
+(`orchestrator.md` §4), so a task whose keys are stripped while its first gate run is in flight stays latched on
+resume. Once the positive rule holds for the current head and merge-base, every unresolved `benchmark_gate: ` item
+raised for that head or merge-base or for a superseded one, and any raised for the accepted head after acceptance,
+is closed as `REJECTED` with a rationale quoting the accepted `head_commit` (`orchestrator.md` §9); nothing closes
+them before the rule holds.
 
 **Acceptance packet** (`orchestrator.md` §6a step 11). For an `IMPROVED` result the request to the human shows
 the benchmark path and its escaped source, the full `benchmark_gate_result` projection, including `host_check`,
@@ -413,14 +418,20 @@ docstring is authoritative.
 
 - Provision the head first, then the base.
 - Dependency requirements come from the base commit only, never from task text or head content. A line there that
-  names a local path, is editable, or names a VCS or URL source fails provisioning; no index, find-links or
+  names a local path, is editable, or names a VCS or URL source fails provisioning, except a `-r` or `-c` line
+  naming a file inside the base tree, which is copied too, keeping its relative path; no index, find-links or
   direct-URL option is taken from repository content. Only what the caller passes in directly is excepted.
 - The requirement set holds the project's runtime and build requirements plus `pytest`, not `pytest-cov`, and
   installs with a new empty directory as the working directory.
 - The Orchestrator mints and holds each side's snapshot and interpreter pins before that side's project install;
   the requirement set installs before them.
 - Install the project editable only, with `--no-compile`, `--no-deps` and `--no-build-isolation`, into that
-  fresh venv.
+  side's fresh venv.
+- On the base side only, run `pip check` in the same scrubbed environment after the project install and before
+  the bytecode removal; read only its exit status. A failure is no result: `--no-deps` resolves nothing, so a
+  declared runtime requirement missing from the set fails there and not at an install.
+- Send each `export`'s stderr to a file of its own and test it only with `grep -q '^note: '`; a match (a
+  submodule left empty or an LFS pointer left unresolved) is no result, an environment fault.
 - After the install and before `compare`, remove every `__pycache__` and `.pyc` under the venv's site-packages.
 - For a writable interpreter, byte-compile its stdlib before the first `snapshot-venv` (`precompile_stdlib.py`).
 - Each project venv is CPython >= 3.12.
@@ -534,6 +545,13 @@ Further residuals:
 - Gating is not validator-enforced; stripping both keys before first selection is undetectable. The positive
   rule, the retry budget, the latch and the acceptance record are instruction text.
 - The base can move after `READY`.
+- A repository with any submodule or LFS pointer gets no result.
+- `pip check` sees only declared requirements: an undeclared import, or a module only an extra provides, still
+  fails only at run.
+- A daemon started by a head build hook can alter the base venv before its pins are taken; the stray-process
+  census that would see it is only recommended.
+- The result's `digest` and the trace line counts are values the child chooses, and they reach the reader through
+  the projection.
 - Retry counts are lost on resume, and so are the pins.
 - **Not run end to end.** The procedure has not been run end to end. The `compare` pipeline is covered by tests
   with fake interpreter prefixes.
