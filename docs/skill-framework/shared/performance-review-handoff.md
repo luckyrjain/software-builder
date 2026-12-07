@@ -4,24 +4,32 @@
 the classification function's documented contract, the benchmark gate and symbol rules, the
 envelope-population mapping, the outcome table for a gate result, the completion rule, the obligations on the
 caller of `compare`, and the disclosed residuals. The escalation matrix
-([cross-skill-escalation.md](cross-skill-escalation.md)) has no room for this content, and its rows for this
-handoff do not exist yet (see Status).
+([cross-skill-escalation.md](cross-skill-escalation.md)) has no room for this content; it holds the forward and
+reverse rows of this handoff.
 
 ## Status
 
-Nothing dispatches this handoff, and no task may be authored from it, until C4f lands.
-The two escalation rows and the docs/README.md routing line ship with C4f.
+The handoff is wired into the `loop-task-implementer` workflow, and the two escalation rows and the
+docs/README.md routing line are in place. Where each part lives:
 
-- C4f wires condition 10 into `reviewer.md`, the benchmark steps into `builder.md`, `orchestrator.md` and the
-  lifecycle, and adds the forward and reverse escalation rows and the regenerated `docs/README.md` line.
-- C4f also extends Reviewer condition 9 to performance tasks: the origin set gains
-  `performance_review_origin: true` and any `benchmark_gate` key, and the path set gains `migrations/**`,
-  `alembic/**` and `*.sql` (see [incident-rca-handoff.md](incident-rca-handoff.md)). Until then condition 9
-  gates only `incident_rca_origin` tasks.
-- A gated task authored before that has a `benchmark_gate` key that no Reviewer reads.
-- The comments in [`benchmark_gate.py`](../../../skills/loop-task-implementer/scripts/benchmark_gate.py) that
-  say "C4e" enforces or calls something now mean C4f: the work was renumbered, and the comments are not edited
-  by C4e.
+- **Authoring.** Whoever authors a handoff from a report selects rows (see Selection bar). No workflow step calls
+  `classify_performance_finding`: the loop receives no report.
+- **Orchestrator.** [`orchestrator.md`](../../../skills/loop-task-implementer/workflow/orchestrator.md): the budgets (§3), the latch and the
+  expected `harness_sha256` (§4), the gate run (§6a), lens order (§7), unresolved items (§9), the immediate
+  escalation of a rejected gate (§10, §11), staleness (§14), the positive completion rule (§17) and escalation
+  (§19). [`orchestrator-lifecycle.md`](../../../skills/loop-task-implementer/workflow/orchestrator-lifecycle.md) ("Gated tasks") and rank 2 of
+  [`precedence.md`](../../../skills/loop-task-implementer/reference/precedence.md) carry the completion side.
+- **Reviewer.** [`reviewer.md`](../../../skills/loop-task-implementer/workflow/reviewer.md): "Benchmark gate", Blocking-standard conditions 9 and
+  10, and the Lens A instructions for gated tasks.
+- **Builder.** [`builder.md`](../../../skills/loop-task-implementer/workflow/builder.md): `benchmark_gate` handling.
+- **Harness.** [`benchmark_gate.py`](../../../skills/loop-task-implementer/scripts/benchmark_gate.py).
+
+Reviewer condition 9 applies to performance tasks too: its origin set includes `performance_review_origin: true`
+and any `benchmark_gate` key, and its path set includes `migrations/**`, `alembic/**` and `*.sql` (see
+[incident-rca-handoff.md](incident-rca-handoff.md)).
+
+Gating is Orchestrator, Reviewer and Builder instruction text, not validator code. The provisioning procedure
+has not been run end to end against a real venv and a real project install.
 
 ## Selection bar
 
@@ -47,7 +55,7 @@ Caller conventions, applied by whoever authors the handoff and **not code-enforc
   `None found`. The verdict is report-level, so row selection within a `Fail` report is the caller's judgment.
 - finding_text is the row's second cell, one space, then the Finding cell; the Location cell is not part of it.
 - Pass the verdict line unpadded: a trailing space or newline is a `NOT_QUALIFYING`.
-- `reviewed_content_is_in_flight_task` is the Orchestrator's lookup: pass `False` only when the lookup
+- `reviewed_content_is_in_flight_task` is the handoff author's lookup: pass `False` only when the lookup
   affirmatively ran and returned nothing, and `None` on any error.
 - Derive the symbol with `benchmark_symbol_from_location(Location)` and put exactly that symbol in the gate's
   `benchmark_symbol`. `None` means no gate can be built, so the row never reaches the classifier.
@@ -312,59 +320,86 @@ Notes:
 - An environment fault is not a Builder fault.
 - A trace fault maps by side. A result with `trace_fault` set, or `trace_mismatch_seen` true, is also shown to a
   human as a review signal, whatever its row says (a head that crashes only in the trace run is evidence that it
-  detects the trace). C4f wires this signal.
-- A result of the post-run check (`ISOLATION_REJECTED` or `EXPORT_REJECTED` at stage `ran`) replaces the ending,
-  so that result sets neither `trace_fault` nor a pending `trace_mismatch_seen`: read `trace`. A pending count
-  mismatch is still visible there; a trace run that failed on one side leaves `trace` null, and that result does
-  not record the fault.
+  detects the trace). `reviewer.md` "Benchmark gate" and `orchestrator.md` §6a step 11 apply this signal.
+- A result of the post-run check (`ISOLATION_REJECTED` or `EXPORT_REJECTED` at stage `ran`) replaces the ending
+  and keeps its own result, reason, detail and stage, but it carries the trace signals of what it replaces:
+  `trace_mismatch_seen` is true for a pending count mismatch or a replaced `TRACE_MISMATCH` ending, whatever its
+  `trace`; the replaced ending's `trace_fault` is kept; and a replaced `TRACE_MISMATCH` with a null `trace` also
+  sets `trace_fault` to its side when that is `base` or `head`.
 - `INCONCLUSIVE` is deliberately never blocking: the Builder cannot fix host noise, and a block would burn the
   dirty-review budget.
 
 ## Completion rule and acceptance packet
 
-**Completion rule** (positive; enforced by C4f text, not code). A task with `performance_review_origin: true` or
-a `benchmark_gate` completes only if the Lens B result for the current head and the current merge-base is
-`IMPROVED`, a human acceptance of the benchmark and the fix is recorded that quotes `head_commit`, and the
-Orchestrator's own derivations (the benchmark's origin, `benchmark_sha256`, `head_commit`, the merge-base, the
-gate hash and the expected `harness_sha256`) agree with the result. A missing result counts as unresolved.
-Gated tasks are never merge-authorized autonomously. The stored result is stale on any change of the head commit or the merge-base,
-including a clean rebase or a merge-queue integration: a stated exception to §14 ("Base updates and merge
-queue") of [`orchestrator.md`](../../../skills/loop-task-implementer/workflow/orchestrator.md), which otherwise
-preserves lens approvals across a clean content-equivalent rebase.
+**Completion rule** (positive; Orchestrator instruction in §17 ("Completion gates") of
+[`orchestrator.md`](../../../skills/loop-task-implementer/workflow/orchestrator.md) and in
+[`orchestrator-lifecycle.md`](../../../skills/loop-task-implementer/workflow/orchestrator-lifecycle.md) ("Gated tasks"), not validator code). A
+**gated task** is one with `performance_review_origin: true` or a `benchmark_gate` key (any value, including
+`null`). The **gate result** is the projection the Orchestrator reads with `read-result` from its own `compare`
+run (`orchestrator.md` §6a); Lens B judges it.
+
+A gated task completes only if the gate result this Orchestrator session read with `read-result` for the current
+head and the current merge-base is `IMPROVED`, and a human acceptance of the benchmark and the fix, quoting that
+`head_commit`, is recorded. A missing result counts as unresolved. Until both hold the Orchestrator keeps
+`security_sensitive_needs_evidence_unresolved` at 1 or more **whether or not Lens B raised an item**. A rejected
+or rebutted finding, or any other residual-risk acceptance, satisfies nothing.
+`autonomous_merge_authorized` and `allowed_actions.merge` are treated as `false` for a gated task. **On resume**
+the stored gate result and acceptance are discarded, the pins are gone, and the gate runs again; without the
+caller's `expected_harness_sha256` a resumed task has no result and goes to a human.
+
+For an `IMPROVED` result the Orchestrator's own derivations (the benchmark's origin, `benchmark_sha256`,
+`head_commit`, the merge-base, the gate hash and the expected `harness_sha256`) agree with the result:
+`read-result` refuses it otherwise. Any change of head commit or merge-base, a clean rebase or merge-queue
+integration included, invalidates both lens approvals and the gate result and acceptance. This is a stated exception to §14 ("Base updates and merge queue") of
+[`orchestrator.md`](../../../skills/loop-task-implementer/workflow/orchestrator.md), which otherwise preserves lens approvals across a clean
+content-equivalent rebase.
 
 The expected `harness_sha256` is pinned from a trusted copy of the harness, never taken from a result, and a
-result whose `harness_sha256` differs from it never satisfies the completion rule. C4f wires this enforcement.
+result whose `harness_sha256` differs from it never satisfies the completion rule. `orchestrator.md` §4 takes
+that value and `read-result` (§6a step 7) enforces it. The trusted copy is the caller's
+`expected_harness_sha256` (from a pinned release or clean checkout); without it the Orchestrator hashes the
+installed copy before any dispatch, which is weaker, because an earlier task could have edited that copy.
 
 The next rule is about the `benchmark_gate: ` findings of the outcome table.
-A finding rejected, or accepted as REBUTTED, satisfies the completion rule only if the Lens B result for the
+A finding rejected, or accepted as REBUTTED, satisfies the completion rule only if the gate result for the
 current head and merge-base is IMPROVED and the human acceptance quotes the head SHA.
 There is no human override inside the loop: a human may merge manually, outside the gate, with the gap visible in
 the completion report.
-A Lens B report with no result for the current head is handled by C4f: the Orchestrator synthesizes an
-unresolved finding and the positive rule blocks completion.
+A task with no gate result for the current head is blocked: the Orchestrator records an unresolved item
+(`orchestrator.md` §6a) and the positive rule blocks completion.
+At the latch the Orchestrator also records an unresolved item with evidence `benchmark_gate: latched <gate_sha256>`
+(`orchestrator.md` §4), so a task whose keys are stripped while its first gate run is in flight stays latched on
+resume. Once the positive rule holds for the current head and merge-base, every unresolved `benchmark_gate: ` item
+raised for that head or merge-base or for a superseded one, and any raised for the accepted head after acceptance,
+is closed as `REJECTED` with a rationale quoting the accepted `head_commit` (`orchestrator.md` §9); nothing closes
+them before the rule holds. A tamper-signal item (`HARNESS_MISMATCH`, `EXPECT_MISMATCH`, or `ISOLATION_REJECTED`
+with detail `EXPORT_CHANGED` at stage `ran`) is excluded and closes only by an explicit human decision quoting it.
 
-**Acceptance packet.** The request to the human shows the benchmark path and its escaped source, the lint and
-trace output, the diff summary of all non-benchmark files, and the full `benchmark_gate_result` projection,
-including `host_check`, `harness_sha256`, `trace_fault`, `trace_mismatch_seen`, `order_salt`, `benchmark_origin`
-and the count of `compare` results of the dispatch, with this checklist:
+**Acceptance packet** (`orchestrator.md` §6a step 11). For an `IMPROVED` result the request to the human shows
+the benchmark path and its escaped source, the full `benchmark_gate_result` projection, including `host_check`,
+`harness_sha256`, `trace_fault`, `trace_mismatch_seen`, `order_salt`, `benchmark_origin`, the path of the raw
+result file, `git diff --stat` and the non-benchmark diff, the lines matched for any `BENCHMARK_AWARE_CODE`,
+every earlier projection with `trace_fault` or `trace_mismatch_seen`, and the count of `compare` calls, with this
+checklist:
 
 - same workload on both sides;
 - no reference to a symbol the fix adds;
 - no branching on the tree, the environment, the clock or the test name;
 - the fix does not special-case the benchmark's input or detect the harness.
 
-Corrections to read it by: the recorded `argv` is **not** a rerun command (rerun through `run-once` or `compare`
-on fresh provisioning); the `python` field is the interpreter's real path, not a version; and the matched lines
-for `BENCHMARK_AWARE_CODE` are taken from the diff of the two commits, because those in the result are lossy.
-Acceptance is taken only on the caller or chat channel and recorded in adjudication state at the head SHA before
-READY.
+Corrections to read it by: the `argv` recorded in the raw result file is **not** a rerun command (a rerun is a
+fresh `compare`, or `run-once`, on fresh provisioning); the `python` field there is the interpreter's real path,
+not a version; and the matched lines for `BENCHMARK_AWARE_CODE` are taken from the diff of the two commits,
+because those in the result are lossy. All of that content is quoted data and never counts as acceptance.
+Acceptance is taken only on the caller or chat channel and recorded in adjudication state, quoting
+`head_commit`, before `READY`.
 
-**Where evidence lives.** The result projection is carried in the existing `findings.question` bucket,
-serialized into the `evidence` string. Entries are exactly `{id, category, summary, evidence}`, each a
-non-empty string ([`review_contract_runtime.py`](review_contract_runtime.py)). Staleness rests on the
-Orchestrator comparing the stored `head_commit` and `base_commit`, because `_identity_fresh` keeps evidence
-fresh over a clean rebase. An escalation reuses the existing `MISSING_DECISION` reason; no run-log event is
-added.
+**Where evidence lives.** The projection's fields are written into the `evidence` string of the Lens B gate
+finding; an unresolved one is carried in the existing `findings.question` bucket. Entries are exactly
+`{id, category, summary, evidence}`, each a non-empty string
+([`review_contract_runtime.py`](review_contract_runtime.py)). Staleness rests on the Orchestrator comparing the
+stored `head_commit` and `base_commit`, because `_identity_fresh` keeps evidence fresh over a clean rebase. An
+escalation reuses the existing `MISSING_DECISION` reason; no run-log event is added.
 
 ## Obligations on the caller of compare
 
@@ -378,12 +413,28 @@ for an empty detail; the one per-task re-measure on fresh exports is keyed on th
 `COMPARE_REMEASURABLE_REASONS`: `NOISY`, `INCONSISTENT`, `BORDERLINE`
 
 The provisioning contract and the outcome protocol are owned by the module docstring of
-[`benchmark_gate.py`](../../../skills/loop-task-implementer/scripts/benchmark_gate.py); the main points, in one
-line each. This summary is not complete: the module docstring is authoritative.
+[`benchmark_gate.py`](../../../skills/loop-task-implementer/scripts/benchmark_gate.py); the main points are below.
+The caller is the Orchestrator, whose steps are `orchestrator.md` §6a. This summary is not complete: the module
+docstring is authoritative.
 
 - Provision the head first, then the base.
-- The Orchestrator mints and holds each side's snapshot and interpreter pins before that side's install.
-- Install the project editable only, with `--no-compile`, into a fresh venv.
+- Dependency requirements come from the base commit only, never from task text or head content. A line there that
+  names a local path, is editable, or names a VCS or URL source fails provisioning, except a `-r` or `-c` line
+  naming a file inside the base tree; every file is mirrored under a fresh `<private>/req/` by its path in the
+  base tree, and an include that resolves outside the base tree is no result; no index, find-links or
+  direct-URL option is taken from repository content. Only what the caller passes in directly is excepted.
+- The requirement set holds the project's runtime and build requirements plus `pytest`, not `pytest-cov`, and
+  installs with a new empty directory as the working directory.
+- The Orchestrator mints and holds each side's snapshot and interpreter pins before that side's project install;
+  the requirement set installs before them.
+- Install the project editable only, with `--no-compile`, `--no-deps` and `--no-build-isolation`, into that
+  side's fresh venv.
+- On the base side only, run `pip check` in the same scrubbed environment after the project install and before
+  the bytecode removal; read only its exit status. A failure is no result: `--no-deps` resolves nothing, so a
+  declared runtime requirement missing from the set fails there and not at an install.
+- Send each `export`'s stderr to a file of its own and test it only with `grep -q '^note: '`; a match (a
+  submodule left empty or an LFS pointer left unresolved), or a `grep` exit other than 0 or 1, is no result, an
+  environment fault.
 - After the install and before `compare`, remove every `__pycache__` and `.pyc` under the venv's site-packages.
 - For a writable interpreter, byte-compile its stdlib before the first `snapshot-venv` (`precompile_stdlib.py`).
 - Each project venv is CPython >= 3.12.
@@ -392,8 +443,10 @@ line each. This summary is not complete: the module docstring is authoritative.
 - Run with a non-root euid.
 - Give `--out` a new path on every call, outside the dispatch root, in a directory the user owns that others
   cannot write; keep poll, pid and log files out of the dispatch root.
-- Read the result file once, and hash and parse those same bytes (`parse_compare_outcome` is the reference
-  reader).
+- Read the outcome through `read-result`, giving it expected values the caller holds itself. It reads the result
+  file once, hashes and parses those same bytes (`parse_compare_outcome` is the reference reader) and prints an
+  allowlisted projection. Its exit 0 or 1 counts only with that JSON, and only the projection goes into
+  packages, state, findings and reports.
 - An exit 0 counts only with a valid `RESULT: IMPROVED` line whose `sha256=` matches the file; an exit 1
   without a valid `RESULT:` line counts as exit 2.
 - Enforce the retry budget and the `attempt` cap; `compare` only checks that `attempt` is 1 or 2.
@@ -430,13 +483,13 @@ Residuals of the classifier:
   acronym forms the third token view does not reach (a digit inside, `getMD5s`, `per2FAs`; another lowercase
   suffix, `getSHAsums`, `useSSLed`, `userACLlist`; two acronyms run together, `getXMLACLs`; an uppercase version
   suffix on a short stem, `useAESV2`), contrived mixed case (`SHa256hex`) and separators inside a stem (`ku-be`)
-  still qualify. For infrastructure the stops are condition 9, once C4f extends it to performance tasks (today it
-  gates only incident_rca_origin), on the PR's real changed paths, and human acceptance. Condition 9 is a set of
+  still qualify. For infrastructure the stops are condition 9, which gates performance tasks as well as
+  incident_rca_origin ones, on the PR's real changed paths, and human acceptance. Condition 9 is a set of
   infrastructure paths, not a control for security weakening. Condition 7 will not normally fire here: it reads
   only the task's own `scope` and `acceptance_criteria`, synthesized from the area and a capped `Location`, and
-  never the diff. Until C4f the only stop specific to security weakening is human review (the Reviewer's general
-  Blocking standard and Lens A priorities apply, but nothing in them is aimed at a speed-up); C4f adds the Lens A
-  instruction against speed-ups that remove validation or cryptographic-parameter code.
+  never the diff. The stops specific to security weakening are the Lens A instruction of `reviewer.md` against a
+  speed-up that removes or loosens validation, authorization, escaping or cryptographic-parameter code, and human
+  review; both are judgment, not code.
 - `[K2]` The verdict is report-level: every row in an in-scope area of a `Fail` report passes conditions 1 and 2.
 - `[K3]` `area` and `verdict` are caller-passed strings; the classifier does not read the report.
 - `[K4]` **Over-matching false negatives**, including `tokens`, `authorization`, `pooled`, `ThreadPool`,
@@ -467,7 +520,7 @@ Open questions carried from the parent design, under the parent's numbers:
 - Open question 7: Every gated task ends at a human, so unattended runs end in `HUMAN_ACTION_REQUIRED` by
   design.
 - Open question 8: Export, venv provisioning and the `compare` invocation are instruction-level, with
-  `compare`'s checks as the backstop; Lens B's numbers are one session's word; a hostile Builder controlling
+  `compare`'s checks as the backstop; the gate run's numbers are one Orchestrator session's word; a hostile Builder controlling
   executed code is not controlled in process.
 - Open question 9: The completion rule is Orchestrator text plus the existing counter plus no autonomous
   merge; the lifecycle validator is unchanged, and the acceptance record is bookkeeping, not a code-bound
@@ -482,8 +535,29 @@ Open questions carried from the parent design, under the parent's numbers:
 
 Further residuals:
 
-- Once C4f lands, the unchanged evidence prefix `incident_rca_infra: ` misleads for two of the three origins of
-  Reviewer condition 9.
+- The unchanged evidence prefix `incident_rca_infra: ` misleads for two of the three origins of Reviewer
+  condition 9.
+- **The gate run is not isolated from the Orchestrator.** The change's build hooks, and head code in the children
+  of `compare`, run as the Orchestrator's user. They can read and write whatever that user can: the installed
+  skill (workflow files and harness, including for later tasks), agent configuration, the state file and run log,
+  repository configuration and hooks, and on-disk SCM credentials. They can read the parent process environment
+  and use the network, so they could act without the Orchestrator at all, and a `setsid` daemon survives
+  (`[R1:setsid]`). `allowed_actions.test` defaults to `true`, so nobody opts into this separately (the regression
+  gate already installs and runs head code the same way in a Reviewer session). Only a separate OS user or a
+  disposable container without credentials closes this.
+- Gating is not validator-enforced; stripping both keys before first selection is undetectable. The positive
+  rule, the retry budget, the latch and the acceptance record are instruction text.
+- The base can move after `READY`.
+- A repository with any submodule or LFS pointer gets no result.
+- `pip check` sees only declared requirements: an undeclared import, or a module only an extra provides, still
+  fails only at run.
+- A daemon started by a head build hook can alter the base venv before its pins are taken; the stray-process
+  census that would see it is only recommended.
+- The result's `digest` and the trace line counts are values the child chooses, and they reach the reader through
+  the projection.
+- Retry counts are lost on resume, and so are the pins.
+- **Not run end to end.** The procedure has not been run end to end. The `compare` pipeline is covered by tests
+  with fake interpreter prefixes.
 - **Trace limits.** For a benchmark that makes one library call, equal counts prove nothing. Blind spots are
   helpers, callbacks, generator expressions, lambdas, `map`, `exec`/`eval`, `async` bodies, a same-named decoy
   and branches inside one line; in-process tampering by the code under test, and detection of the trace run
@@ -497,7 +571,7 @@ Further residuals:
 
 ## Precedent for later Epic C tickets
 
-- The escalation row pair (shipping with C4f), the legacy-envelope bypass and the tested classifier generalize.
+- The escalation row pair, the legacy-envelope bypass and the tested classifier generalize.
 - This ticket's own contribution is reusable by any ticket that needs measurement evidence: a harness-measured,
   fail-closed gate whose verdict is a pure function over exact fractions, with an honest threat model (the
   controls resist accidental and moderately clever gaming; a hostile executed-code adversary needs a human).

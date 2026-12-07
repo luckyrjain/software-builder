@@ -1,7 +1,7 @@
 """Pins the condition 9 statements of `docs/skill-framework/shared/incident-rca-handoff.md` (C4e spec 2.6, 4.3).
 
-The doc must stay true both before and after the Reviewer wiring (C4f) extends condition 9, so `reviewer.md` remains
-the authority for the set in force and the doc states the C4 extension as an extension. Every text comparison
+The Reviewer wiring (C4f) extends condition 9; `reviewer.md` is the authority for the set in force and the doc states
+the C4 extension as an extension. Every text comparison
 collapses whitespace first, because both files hard-wrap.
 """
 
@@ -86,7 +86,7 @@ def test_no_statement_says_incident_rca_origin_is_the_only_key():
 
 
 def test_every_origin_key_in_reviewer_md_condition_9_is_in_the_doc():
-    # Searches only the three known names, so it cannot see a fourth origin key; C4f owns that.
+    # Searches only the three known names (the origins C4f wired), so it cannot see a fourth origin key.
     block = _reviewer_condition_9()
     declared = [key for key in _ORIGIN_KEYS if key in block]
     assert declared, "condition 9 of reviewer.md names none of the known origin keys"

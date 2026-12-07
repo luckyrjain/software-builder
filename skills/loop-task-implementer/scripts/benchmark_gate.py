@@ -22,11 +22,13 @@ the measurement harness and the trace (``measure_paired``, ``trace_paired``); ``
 ``Side``, result assembly and writing, steps 1 to 13); ``parse_compare_outcome`` and the C4f projection behind ``read-result``; the CLI.
 
 Calling order. The Orchestrator (``workflow/orchestrator.md`` §6a) provisions HEAD FIRST (spec 2.5). For the head side, in this order: it exports
-the head commit; creates the venv (``<interpreter> -I -m venv``); installs the requirement set, which comes from the base commit only; runs
-``snapshot-venv`` (which prints ``snapshot_sha256`` and ``interpreter_sha256``; the Orchestrator itself holds these pins and never takes them from the
-Reviewer or from a file the provisioning step can write) BEFORE that side's install of the project; installs the project editable only
-(``--no-deps --no-build-isolation -e``); and removes the bytecode under that venv's site-packages. It creates the base export and venv, the same way,
-only after the head install has finished. Each export comes from ``export_tree`` (the dispatch root's marker pid defaults to the exporting process, so
+the head commit; creates the venv (``<interpreter> -I -m venv``); installs the requirement set, which comes from the base commit only, from a new
+empty directory as the working directory; runs ``snapshot-venv`` (which prints ``snapshot_sha256`` and ``interpreter_sha256``; the Orchestrator itself
+holds these pins and never takes them from the Reviewer or from a file the provisioning step can write) BEFORE that side's install of the project;
+installs the project editable only (``--no-deps --no-build-isolation -e``); and removes the bytecode under that venv's site-packages. It creates the
+base export and venv, the same way, only after the head install has finished; on the base side only, ``pip check`` runs after the project install
+and before the bytecode removal (``--no-deps`` resolves nothing, so a declared runtime requirement missing from the set fails there, not at an
+install; a failure is no result). Each export comes from ``export_tree`` (the dispatch root's marker pid defaults to the exporting process, so
 pass ``--owner-pid`` when ``cleanup`` will run from another process). It then calls ``compare`` once per fresh pair of exports; a second call on the
 SAME exports only for the ``COMPARE_RETRYABLE_AUTOMATIC`` triple and, after a human sets the flag, the ``COMPARE_RETRYABLE_WITH_HUMAN_FLAG`` triple
 (see "Reading the outcome"); every other outcome needs fresh exports. It reads each outcome through ``read-result``, whose expected values are ones
@@ -40,8 +42,9 @@ after any path that started a child; and the verdict, written to ``out_path``. `
 at import and at the first load of the validator, whose module body it therefore runs).
 
 Provisioning contract (spec 2.2 and 2.5; the Orchestrator's side, not enforced beyond what ``compare`` checks; head first, as above): each venv is
-created fresh, the requirement set (from the base commit) installs into it, and ``snapshot-venv`` runs BEFORE that side's install of the project: it
-mints the snapshot and interpreter pins, and a pin is never re-minted after the project install. Both installs use ``--no-compile`` and run under
+created fresh, the requirement set (from the base commit) installs into it from a new empty directory as the working directory, and
+``snapshot-venv`` runs BEFORE that side's install of the project: it mints the snapshot and interpreter pins, and a pin is never re-minted after
+the project install. Both installs use ``--no-compile`` and run under
 ``env -i`` with ``PYTHONDONTWRITEBYTECODE=1``, a fresh ``HOME`` and ``TMPDIR``, ``PIP_CONFIG_FILE=/dev/null`` and ``PIP_NO_CACHE_DIR=1``, preferably
 from a wheelhouse with no network. The project install is EDITABLE ONLY (``dependency_parity`` fails closed on a non-editable project install) and
 runs with ``--no-deps --no-build-isolation``, so the change's packaging metadata chooses nothing that is downloaded or installed. AFTER the project
@@ -51,7 +54,8 @@ valid).
 An interpreter that is not writable by the build user is preferred (a writable one needs ``--allow-writable-interpreter``, a human's signal, and
 shows in the ``RESULT:`` line). A writable interpreter's stdlib is also byte-compiled BEFORE the first ``snapshot-venv``
 (``<that interpreter> -I precompile_stdlib.py``, beside this file; it exits non-zero if a module outside test directories and the top-level ``site-packages`` is left uncompiled): the pin covers its ``__pycache__``, so the first import of a not-yet-compiled module
-by ANY process that may write bytecode there would otherwise end a later ``compare`` with ``INTERPRETER_CHANGED``. A stray-process census after each project install and after ``compare`` is recommended and not enforced here: it is the Orchestrator-side check for the
+by ANY process that may write bytecode there would otherwise end a later ``compare`` with ``INTERPRETER_CHANGED``. A stray-process census
+after each project install and after ``compare`` is recommended and not enforced here: it is the Orchestrator-side check for the
 accepted ``setsid`` residual [R1]. The harness's euid must not be 0: a euid-0 Orchestrator (e.g. Docker as root) gets ``INTERPRETER_WRITABLE`` on EVERY
 compare (root owns, and can write, every interpreter file, so the interpreter is never "non-writable") and every symlink alias is refused, so root is
 effectively unsupported unless a human passes ``--allow-writable-interpreter`` and the paths have no symlink hop; C4f runs the gate only with a non-root euid
@@ -2994,7 +2998,7 @@ def overlay_benchmark_file(
     must still be writable (a sealed base is refused with `OVERLAY_BASE_SEALED`), and a second call on the same base answers
     `PRE_EXISTING` for the file the first call created, so a retry must start from fresh exports. The return value is NOT authoritative
     for the file's origin: presence is read from the base export AFTER the project install, so a build step that wrote that path would
-    make a Builder-authored file look `PRE_EXISTING`. The Orchestrator re-derives the origin itself (`git cat-file -e <base>:<path>`),
+    make a Builder-authored file look `PRE_EXISTING`. The Orchestrator re-derives the origin itself (`git ls-tree <base> -- <path>`),
     never from this value or the JSON. `read_benchmark` gives back the bytes for the hash and the lint; `repo_top_levels` (taken
     BEFORE the overlay, but by `compare` after the install: `build/` and `dist/` can join the allowlist, harmless and disclosed)
     gives the lint its argument. One writer per base.
@@ -6828,7 +6832,9 @@ def _cmd_read_result(args: argparse.Namespace) -> int:
     (``IMPROVED``) or 1 (any other valid result) prints one ASCII JSON object, the projection of ``_result_projection``. Exit 2 prints nothing on
     stdout and one fixed line on stderr: ``IGNORE_RESULT``, ``HARNESS_MISMATCH`` or ``EXPECT_MISMATCH <key>``. Owns the crash contract: any error,
     ``KeyboardInterrupt`` included, is ``IGNORE_RESULT`` and exit 2. A usage error is argparse's exit 2; ``--help`` exits 0 and prints no JSON, so
-    a caller counts exit 0 or 1 only with the JSON, and success only with ``result`` equal to ``IMPROVED``."""
+    a caller counts exit 0 or 1 only with the JSON, and success only with ``result`` equal to ``IMPROVED``. The JSON is built inside the
+    signal-handler block and printed only after it has ended, so no failure of the reading leaves JSON on stdout; an ``OSError`` (a closed pipe
+    included) or ``KeyboardInterrupt`` during that print is exit 2 with nothing further printed (a part of the line may already be out)."""
     try:
         with _with_signal_handlers():
             data = _read_bounded(args.result, _MAX_INPUT_BYTES, nofollow=True)
@@ -6839,12 +6845,15 @@ def _cmd_read_result(args: argparse.Namespace) -> int:
                 raise ValueError("not a result to act on")
             projection = _result_projection(parsed)
             failure = _expectation_failure(projection, args)
-            if failure is None:
-                print(json.dumps(projection, ensure_ascii=True, allow_nan=False, sort_keys=True))
+            output = json.dumps(projection, ensure_ascii=True, allow_nan=False, sort_keys=True) if failure is None else ""
     except (BenchmarkGateError, OSError, ValueError, RecursionError, Exception, KeyboardInterrupt):
         failure, code = "IGNORE_RESULT", 2
     if failure is not None:
         print(failure, file=sys.stderr)
+        return 2
+    try:
+        print(output, flush=True)
+    except (OSError, KeyboardInterrupt):  # a closed pipe (BrokenPipeError) or a signal while writing: no result, nothing more printed
         return 2
     return code
 

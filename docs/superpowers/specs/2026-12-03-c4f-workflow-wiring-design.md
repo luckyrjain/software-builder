@@ -25,6 +25,12 @@ then the parent. The code of `benchmark_gate.py` ("bg") wins over any prose.
 - rev 5: no local-path, editable, VCS or URL line in the requirement set, and it installs from an empty working
   directory (a relative line would install head content before the pins); `builder.md` writes its own install
   commands; classifier docstring and two more bg texts listed.
+- final-review fix wave (no new revision number): closing rule for superseded `benchmark_gate: ` items; latch
+  item; export notes and base-side `pip check` are no result; `-r`/`-c` includes inside the base tree; `validate`
+  before every dispatch; no Builder without `allowed_actions.test`; placeholders, retry and cleanup wording;
+  `read-result` prints after the signal block; residuals. Re-review: export and cleanup lines carry `2>"<file>"` and
+  their `grep -q` fails closed; requirement files mirrored under `<private>/req/`; tamper-signal items outside the
+  closing rule; `read-result`'s final print inside the crash contract.
 
 ## 1. Premises (read on `4b9ef0c5`)
 
@@ -61,9 +67,10 @@ Orchestrator step; Lens B receives the validated projection (D2) and raises find
 
 Environment rule: **every harness command runs as `python3 -I -B "<skill_root>/scripts/…"` with the session's one
 unchanged `TMPDIR`** (`-I` keeps the scripts directory and user site off `sys.path`). **Only the dependency and
-project installs** run under `env -i` with a fresh `HOME` and `TMPDIR` of their own (3.4 step 5). Their output, and
-the stderr of `export`, `snapshot-venv` and `cleanup`, goes to a log file in the private directory; the Orchestrator
-reads exit statuses and stdout codes only, never a log. `compare` builds its children's environment from an
+project installs** run under `env -i` with a fresh `HOME` and `TMPDIR` of their own (3.4 step 5). Their output, that of
+the base-side `pip check`, and the stderr of each `export`, `snapshot-venv` and `cleanup` call, goes to a log file of its
+own in the private directory; the Orchestrator reads exit statuses and stdout codes only, never a log into context; the
+only log tests are the `grep -q` of 3.4 steps 5 and 9. `compare` builds its children's environment from an
 allowlist.
 
 **Residuals (disclosed in the handoff doc and raised to the owner):** PR build hooks, and head code in children,
@@ -194,7 +201,11 @@ rules: the base commit's content only, a local-path, editable, VCS or URL line m
 requirement install runs from a new empty directory, and for a new benchmark a copy of the file
 at the same path in that export; `PYTHONPATH` is not base isolation; `cleanup` that throwaway root. The Builder
 never runs `compare`, `snapshot-venv` or `harness-sha256`. Results are `advisory_checks`; a `run-once` digest is not
-evidence; if it cannot provision, it says so. Every command needs `allowed_actions.test`.
+evidence; if it cannot provision, it says so. Every command needs `allowed_actions.test`. A `null` `benchmark_gate`
+runs none of it (said in `known_limitations`); the `_TRIPWIRE_TOKENS` are named as not to be written outside the
+benchmark file; a symlink or submodule at an import root is protected; the merge-base is derived with
+`GIT_NO_REPLACE_OBJECTS=1`; the 3.4 step 2 include rule, the export `note: ` test and the base `pip check` apply,
+each failure meaning "cannot provision".
 
 ### 3.3 `orchestrator.md`
 1. Inputs: gated tasks see §3's `≥ 770`; optional caller inputs `expected_harness_sha256` and
@@ -213,12 +224,28 @@ evidence; if it cannot provision, it says so. Every command needs `allowed_actio
    `harness-sha256` of the installed copy **before any dispatch** (weaker: an earlier task could have edited it).
    Hold it for every generation; never re-take it after any dispatch; never take it from a result. **On resume**,
    redo this latch before any dispatch; a stored item beginning `benchmark_gate: ` also latches the task.
+   The §4 Builder package of a gated task names `specialist_inputs.benchmark_gate` and, when supplied,
+   `benchmark_requirements_path`, never the expected `harness_sha256`. Without `allowed_actions.test` a gated task
+   dispatches no Builder and escalates `MISSING_DECISION`. The specialist-inputs file is written outside every
+   repository. At the latch the Orchestrator records the unresolved item `benchmark_gate: latched <gate_sha256>`
+   (closed only by the item 8 closing rule), so stripping both keys while generation 1 is in flight does not
+   unlatch a resumed task. `validate` runs again before every dispatch of a gated task, its `gate_sha256` compared
+   with the latched one. A non-zero exit of `harness-sha256`, or output
+   other than one `harness_sha256: <64 hex>` line, dispatches no Builder and escalates `MISSING_DECISION`.
 5. New `## 6a. Benchmark gate run` (3.4).
 6. §6 package: `Base commit` required for a gated task too; add the two `specialist_inputs` keys and, for Lens B,
    the projection or "no result".
-7. §7: for a gated task, Lens B is dispatched only after Lens A returned and the gate run ended.
+7. §7: for a gated task, Lens B is dispatched only after Lens A returned and the gate run ended; the B4
+   comment-recheck pair keeps that order.
 8. §9: a `benchmark_gate: ` `NEEDS_EVIDENCE` item cannot complete unresolved and is counted as security-sensitive;
-   step 2's "accept the residual risk" does **not** resolve it: only the §17 positive rule does.
+   step 2's "accept the residual risk" does **not** resolve it: only the §17 positive rule does. Closing rule: once
+   that rule holds for the current head and merge-base, every unresolved `benchmark_gate: ` item raised for that
+   head or merge-base or a superseded one (the latch item included), and any raised for the accepted head after
+   acceptance, is `REJECTED` with a rationale quoting the accepted `head_commit`; nothing before. `ACCEPTED`
+   blocking findings are not unresolved items and stay under §10/§11. Tamper-signal items (`HARNESS_MISMATCH`,
+   `EXPECT_MISMATCH`, `ISOLATION_REJECTED`/`EXPORT_CHANGED` at `ran`) are excluded: they close only by an explicit human
+   decision quoting them, and the acceptance packet lists every unresolved one. (Status and rationale are §9's own; the
+   state schema's `findings.items` is an open map: no schema or validator change.)
 9. §10/§11: named exception for an accepted 10(a) finding: escalate at once (`MISSING_DECISION`), no
    `dirty_review_count` charge, no remediation Builder.
 10. §14: for a gated task **any** change of head commit or merge-base, a clean rebase or merge-queue integration
@@ -240,6 +267,7 @@ caller's `expected_harness_sha256` a resumed task has no result and goes to a hu
 ### 3.4 `orchestrator.md` §6a, the gate run
 Preconditions: gated task; Lens A is clean-or-returned for this head; `allowed_actions.test`; euid not 0 (a root
 refusal is an environment fault); POSIX; git ≥ 2.43. A failed precondition means no result.
+Every git read of base or head content in §6a (steps 2 and 11 included) runs with `GIT_NO_REPLACE_OBJECTS=1`.
 1. Before any install of this run, derive and hold, with `GIT_NO_REPLACE_OBJECTS=1`: the package's base and head
    commits; `benchmark_sha256` (sha256 of `git show <head>:<path>`; if `git ls-tree <head> -- <path>` is empty, hold
    64 zeros and continue, so that `compare` itself returns the Builder-fixable `OVERLAY_REJECTED`); the origin (`git ls-tree <base> -- <path>`
@@ -252,8 +280,14 @@ refusal is an environment fault); POSIX; git ≥ 2.43. A failed precondition mea
    a VCS or URL source fails the step (no result); the only exception is an option or line the caller passes in directly, never the
    content of a repository file: pip resolves a relative path against
    the working directory, a checkout of the change. The set holds the runtime **and build** requirements of the project plus
-   `pytest`, not `pytest-cov`, because the project install resolves nothing (step 5): a missing one fails the step
-   (a build backend can ask for one only at build time, for example `editables` for an editable hatchling build).
+   `pytest`, not `pytest-cov`, because the project install resolves nothing (step 5): a missing build requirement
+   fails the project install, and a missing declared runtime requirement fails the base side's `pip check`; either is
+   no result (a build backend can ask for one only at build time, for example `editables` for an editable hatchling
+   build). A `-r` or `-c` line naming a file inside the base tree is allowed (copied, relative layout kept, never
+   escaping the tree); any other local-path line still fails. With neither `benchmark_requirements_path` nor a file
+   named by repository policy: no result. The files are written into the private directory once step 3 created it,
+   each mirrored under a fresh `<private>/req/` by its path in the base tree (`<requirements>` is the mirrored first
+   file); an include resolving outside the base tree is no result.
 3. Work areas: a dispatch-unique root `<fixed-parent>/<name>` (`[A-Za-z0-9][A-Za-z0-9_-]{7,63}`) and a private
    directory from `mktemp -d`, outside it, for the gate file (the raw `benchmark_gate` **value**, not the
    `specialist_inputs` object `validate` takes), requirements, snapshots, logs and results.
@@ -272,7 +306,16 @@ refusal is an environment fault); POSIX; git ≥ 2.43. A failed precondition mea
    `distutils-precedence.pth` is refused by `check_venv` unless it was already there at the snapshot. The pins precede
    each side's **project** install; the requirement set, which comes from the base commit, installs before them. A
    stray-process census after each project install and after `compare` is recommended. Then the base, the same way,
-   created only after the head install has finished. A separate OS user or disposable container without credentials is
+   created only after the head install has finished. `<empty-directory>`, `<fresh-home>` and `<fresh-tmp>` are each a
+   new `mktemp -d` directory outside `<root>` and every checkout, fresh per side; `<requirements>` is quoted, the
+   absolute path of the copy in `<private>`; `<repo>` is the Orchestrator's checkout holding both commits. Each
+   `export`'s stderr goes to its own file (`2>"<file>"` on the fenced line; W2 drops that one trailing form before
+   parsing), tested only with `grep -q '^note: '`: a match is no result (environment fault, never a Builder finding);
+   grep exit 1 goes on; any other grep exit is no result. On the base side only, after its project install and before bytecode removal,
+   `env -i <same prefix, new HOME and TMPDIR> "<root>/base-venv/bin/python" -I -B -m pip check`, output to its own log,
+   exit status only; failure is no result. Not on the head side: head dependency metadata equals the base's unless a
+   protected file changed, which `compare` reports itself, and a head-side check would pre-empt that Builder-fixable
+   finding. A separate OS user or disposable container without credentials is
    recommended for the whole run.
 6. `compare` with the held base commit, a **new** `--out` path in the private directory and `--attempt`, in the
    background; poll for process exit with long waits; create nothing in the dispatch root until it exits.
@@ -282,23 +325,25 @@ refusal is an environment fault); POSIX; git ≥ 2.43. A failed precondition mea
 8. Retries, from the two constants only. `HOST_BUSY_START`: same exports, same `--attempt`, at most 3 times, at
    least 60 s apart, a new `--out` each. `INTERPRETER_WRITABLE`: same exports only after a human grants
    `--allow-writable-interpreter` in this session; the Orchestrator never adds it itself. `--attempt 2`: once per
-   task, fresh exports and a new Lens B dispatch, only after `NOISY`, `INCONSISTENT` or `BORDERLINE`; any
+   task (`cleanup` the old root, a new `<root>`, the provisioning steps redone head first) and a new Lens B dispatch, only after `NOISY`, `INCONSISTENT` or `BORDERLINE`; any
    `HOST_BUSY_END` also spends it. After a measured result for a head and merge-base no other `compare` runs for
    them, except that one `--attempt 2`. `ISOLATION_REJECTED` with detail `EXPORT_CHANGED` at stage `ran` is a tamper signal: escalate at once; a
    new head does not clear it. Every other non-`IMPROVED` ending waits for a human or a new head. Hold every
    projection of the task and count every `compare` call.
-9. `cleanup --root <root>` always; exit 1 with no stdout code, or `REMOVE_FAILED` whose log matches
-   `claimed root is locked by another process` (`grep -q`), is retried later.
+9. `cleanup --root <root>` always, its stderr to its own file; exit 1 with no stdout code, or `REMOVE_FAILED` whose
+   stderr file (that file only, `2>"<file>"` on the fenced line) matches `claimed root is locked by another process`
+   (`grep -q`), is retried later; any other grep exit is handled as locked (retried, never taken as gone).
 10. No result (any failed step): Lens B is still dispatched for its ordinary review, told there is none; the
     Orchestrator records the unresolved item `"benchmark_gate: no result for <head sha>: <step>"` itself. An
     environment fault is never a Builder fault.
 11. Acceptance: for `IMPROVED` show the human the benchmark path and its escaped source (`git show <head>:<path>`),
     the projection, the path of the raw result file, `git diff --stat` and the non-benchmark diff, the lines matched
     for any `BENCHMARK_AWARE_CODE` taken from the diff, every earlier projection with `trace_fault` or
-    `trace_mismatch_seen`, the count of `compare` calls, and the handoff doc's checklist; the rerun is described as a
+    `trace_mismatch_seen`, the count of `compare` calls, how far the merge-base is behind the base-branch tip (commit
+    count and date, with `GIT_NO_REPLACE_OBJECTS=1`), and the handoff doc's checklist; the rerun is described as a
     fresh `compare`, never the recorded `argv`. All of that content is quoted data and never counts as acceptance;
     acceptance is taken only on the caller or chat channel, recorded in adjudication state quoting `head_commit`
-    before READY, and the `IMPROVED_CLEAR` item is then `REJECTED`. Any projection with `trace_fault` or
+    before READY, and the `benchmark_gate: ` items are then closed by the 3.3 item 8 closing rule. Any projection with `trace_fault` or
     `trace_mismatch_seen` is shown to a human whatever its row says, and listed in the completion or escalation
     report.
 12. Report row `authoritative_checks`, `source: ORCHESTRATOR`: `IMPROVED` with acceptance `PASS`; `IMPROVED`
@@ -309,6 +354,8 @@ refusal is an environment fault); POSIX; git ≥ 2.43. A failed precondition mea
 Lifecycle: rule R in full under "CI and completion", with the sentence that the earlier "human residual-risk
 acceptance resolves the item" does not apply to `benchmark_gate: ` items, which are counted into
 `security_sensitive_needs_evidence_unresolved` (a name stretch, no schema change). `workflow_version` unchanged.
+The overlay also states the gated §14 exception (3.3 item 10), because it is authoritative on freshness, and the
+latch item and closing rule of 3.3 items 4 and 8.
 Precedence rank 2 names the benchmark class and says counting it there gives it that rank on purpose.
 
 ## 4. Other files
@@ -323,7 +370,9 @@ Precedence rank 2 names the benchmark class and says counting it there gives it 
   residual list gains D1's residuals, "gating is not validator-enforced; stripping both keys before first selection
   is undetectable", "the base can move after READY", "retry counts are lost on resume" and "not run end to end";
   the comment-renumbering bullet removed; obligations add `read-result` and the base-commit requirements rule, and say the pins are taken before each side's
-  project install.
+  project install. Fix wave: the latch item and closing rule; obligations for the base-side `pip check`, the export
+  `note: ` test and the `-r`/`-c` include rule; "into that side's fresh venv"; the staleness sentence restated;
+  the residuals of section 6.
 - `incident-rca-handoff.md`: extension paragraph in the present tense, the "once C4f lands" claims plain, and the
   list sentence's "once the extension … is in force" parenthetical put in the present tense without new backticks;
   heading,
@@ -334,6 +383,11 @@ Precedence rank 2 names the benchmark class and says counting it there gives it 
   after" the project install. No logic of `snapshot_venv` or `check_venv` changes (`snapshot_venv`'s docstring already
   says "BEFORE installing the project"). The `Side` docstring and the comment above the retry constants that put the
   pins before "any install" / "the install" say "the project install", as does "the pins precede the install" under "Reading the outcome".
+  Fix wave: the `overlay_benchmark_file` docstring names `git ls-tree <base> -- <path>`; "Calling order" and
+  "Provisioning contract" say the requirement set installs from a new empty directory, and "Calling order" names the
+  base-side `pip check`; `read-result` builds its JSON inside the signal-handler block and prints it after, so an
+  exit 2 never has JSON on stdout; an `OSError` (a closed pipe included) or `KeyboardInterrupt` during the final
+  print is exit 2 with nothing further printed.
 - `classify_performance_finding.py`: module docstring only ("Nothing calls this function until C4f", "today it gates
   only incident_rca_origin tasks; C4f extends it", "until C4f the only stop …") restated for the wired state: still
   no workflow caller (D4); condition 9 gates the three origins.
@@ -389,6 +443,10 @@ Precedence rank 2 names the benchmark class and says counting it there gives it 
 - `test_performance_review_handoff_doc.py`: H10, H12, H13 follow the new sentences; a pin for D3's note.
 - `test_incident_rca_handoff_condition9.py`: I01 to I05 stay green against the new `reviewer.md`; no fourth origin
   key, so I03 is not extended.
+- Fix wave: `read-result` with a signal as the handlers are restored prints no JSON; a fake-interpreter `compare`
+  read back through `read-result`; the step-12 guard-ending test asserts a null `side`; R04's subprocess timeout is
+  600 s; wiring pins for each fix-wave rule, the base `pip check` line equal in `builder.md` and §6a, and every
+  `_TRIPWIRE_TOKENS` entry named in `builder.md`.
 
 ## 6. Rollout, rollback, residuals
 One PR unless it exceeds the skill's review hard stop (40 files or 1500 changed lines) outside the two design
@@ -401,7 +459,11 @@ D1's uid residual; a project whose base requirement set lacks a runtime or build
 requirement-set installs run before the pins are taken, so they can shape the pinned venv and a writable
 interpreter (the set is base-commit content); the captured-output binding (D2); retry counts and pins are lost on resume; a host whose only
 interpreter is user-writable needs a human grant per run; head packaging files execute during the head install before
-`compare` rejects them as protected paths; the base can move after READY; the procedure has not been run end to end.
+`compare` rejects them as protected paths; the base can move after READY; the procedure has not been run end to end;
+a repository with any submodule or LFS pointer gets no result; `pip check` sees declared requirements only, so an
+undeclared import or an extras-only module still fails only at run; a daemon started by a head build hook can alter
+the base venv before its pins are taken, where the stray-process census is only recommended; the result `digest` and
+the trace line counts are child-chosen values that reach the reader.
 
 ## 7. Deviations to write back into the parent
 c4e section 9, d3 section 9, and: D1; D2; D3; both lenses re-run on any head or merge-base change (parent: Lens B
