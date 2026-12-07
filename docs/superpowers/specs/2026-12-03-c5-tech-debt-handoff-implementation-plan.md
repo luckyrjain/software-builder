@@ -26,3 +26,13 @@ Inputs: [design revision 3](2026-12-03-c5-tech-debt-handoff-design.md), [archite
 **Scope estimate:** under 400 changed lines including the generated files, excluding the four documents.
 
 **Excluded:** new scripts or tests, tracker connections, the backlog tracker update (done after merge).
+
+## Task C5-2 (review follow-up, same pull request)
+
+Apply design revision 4 to the shared document, the matrix rows, `reference/report-format.md` and `reference/pressure-tests.md`:
+
+1. Every copy of the loop offer prompt reads "Run the architecture remediation loop on `<review_scope>`. Question: ..." (matrix rows use `{review_scope}` and `{question}`).
+2. The `Existing ticket` rule and the short-identifier content rule as in revision 4, in the shared document and wherever the report format restates them.
+3. Both `tech-debt-assessor → backlog-runner` rows (forward and reverse) link `tech-debt-handoff.md` like the loop rows.
+4. Pressure-test rows: "bounded, non-structural task" wording, plus the two new rows (URL `ticket_ref`, loop prompt routing).
+5. Regenerate; the generated routing lines match. No other change. The changelog 1.1.0 entry still describes the release accurately.

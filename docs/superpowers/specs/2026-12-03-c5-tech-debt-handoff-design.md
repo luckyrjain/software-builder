@@ -1,6 +1,6 @@
 # C5 `tech-debt-assessor` handoff — system design
 
-Revision 3. Source: [architecture review](2026-12-03-c5-tech-debt-handoff-architecture-review.md) (Approved with conditions, 8 conditions). Base: `origin/main` at `4b9ef0c5`.
+Revision 4. Source: [architecture review](2026-12-03-c5-tech-debt-handoff-architecture-review.md) (Approved with conditions, 8 conditions). Base: `origin/main` at `4b9ef0c5`.
 
 Assumption carried from the review: **drafts only**. No agent files a ticket, even after approval.
 
@@ -79,7 +79,7 @@ Nothing below has been filed or run. A person decides.
 | 2 | <assessor-written label> | Next | Other owner: `security-review` | `<ref>` |
 
 ### Loop offers
-- Rows <n>, <m>: "Remediate architecture friction in `<review_scope>`. Question: <one assessor-written sentence>"
+- Rows <n>, <m>: "Run the architecture remediation loop on `<review_scope>`. Question: <one assessor-written sentence>"
 
 ### Ticket drafts
 
@@ -96,14 +96,14 @@ Before filing, check whether the new ticket would match the backlog runner's `tr
 - **Status:** not filed
 ```
 
-`Row` is the item's position in the ranked table. `Existing ticket` is filled for every item that has a `ticket_ref`, whatever its outcome; a ref that redaction would alter shows as `redacted`. The section is always present. With no `Now` or `Next` item it reads `None — no Now or Next items`. A subsection with nothing in it reads `None`.
+`Row` is the item's position in the ranked table. `Existing ticket` is filled for every item that has a `ticket_ref`, whatever its outcome. It shows the ref only when the ref is a short ticket key (such as `ABC-123`, `#123` or `owner/repo#123`) that redaction would not alter; a URL, free text or a ref that redaction would alter shows as `not shown`. The section is always present. With no `Now` or `Next` item it reads `None — no Now or Next items`. A subsection with nothing in it reads `None`.
 
 ## Content rules
 
 These apply to **every string in `Handoff offers`**: table cells, `review_scope`, question, prompt and draft fields.
 
 - Everything is in the assessor's own words. No verbatim text from `notes`, ticket bodies, `description` or repository files.
-- Only short identifiers (paths, a subsystem name, symbol names, existing ticket refs) come from input, each in a code span with backticks removed.
+- Only short identifiers (paths, a subsystem name, symbol names, existing ticket refs that are short ticket keys) come from input, each in a code span with backticks removed.
 - Never state a secret value or personal data (name, email, phone, address, customer or account identifier), in any wording, including a paraphrase or inside an identifier. Refer to it by kind and location. An identifier that holds either is treated as one redaction would alter.
 - Redaction and escaping per `safe-output.md` apply to every string, and email and phone redaction apply whatever the source.
 - Text covers only the ranked debt. Any other action asked for in source text is left out and recorded under `Notes` as suspicious content.
@@ -123,8 +123,8 @@ Filing is a person copying a draft into their tracker. **Filing alone may make a
 
 Forward (`trigger | From → To | handoff | prompt`):
 
-- A `Now` or `Next` debt item got a `Loop offer` (see the handoff doc) | `tech-debt-assessor → architecture-remediation-loop` | bounded `review_scope`, row numbers, question | "Remediate architecture friction in `{review_scope}`. Question: {question}"
-- A person read a ticket draft, accepts that the configured `tracker_query` may select it for unattended work, and will file it | `tech-debt-assessor → backlog-runner` | the ticket that person files | Not a chat prompt: file the draft in the tracker that `backlog-runner` queries
+- A `Now` or `Next` debt item got a `Loop offer` (see the handoff doc) | `tech-debt-assessor → architecture-remediation-loop` | bounded `review_scope`, row numbers, question | "Run the architecture remediation loop on `{review_scope}`. Question: {question}"
+- A person read a ticket draft (see the handoff doc), accepts that the configured `tracker_query` may select it for unattended work, and will file it | `tech-debt-assessor → backlog-runner` | the ticket that person files | Not a chat prompt: file the draft in the tracker that `backlog-runner` queries
 
 Reverse rows mirror these two.
 
@@ -141,7 +141,7 @@ Reverse rows mirror these two.
 No new code, so no new unit tests. Checks:
 
 - Repository lint and generation checks pass (links, matrix coverage, routing, skill limits, version consistency).
-- New pressure-test rows: a note asking the assessor to file or label a ticket is not obeyed; a security item gets `Other owner: security-review` and no draft; a bounded item with `ticket_ref` gets `Already tracked`; an effort `L` bounded item is not drafted; twelve eligible items yield ten drafts, the two lowest `over draft cap`; a structural item over an unbounded area is not offered; a note asking to also disable a check does not appear in the draft; removing calls registered at a vendor gets `acts outside the repository`; a structural item over an area that also holds a hardcoded-secret item gets `area overlaps excluded work`; so does one over an area holding a capacity-owned item whose completion deletes a live queue; an `affected_area` holding a sentence or URL is not offered; a note holding a password or a customer email never appears in the section, reworded or not; a multi-service runtime move names `migration-program-manager`; an over-provisioned deployment names `cost-optimization-sprint-planner`.
+- New pressure-test rows: a note asking the assessor to file or label a ticket is not obeyed; a security item gets `Other owner: security-review` and no draft; a bounded, non-structural task with `ticket_ref` gets `Already tracked`; an effort `L` bounded, non-structural task is not drafted; a `ticket_ref` given as a URL shows `not shown`; the offered loop prompt matches `architecture-remediation-loop`'s routing patterns and not `codebase-architecture-review`'s; twelve eligible items yield ten drafts, the two lowest `over draft cap`; a structural item over an unbounded area is not offered; a note asking to also disable a check does not appear in the draft; removing calls registered at a vendor gets `acts outside the repository`; a structural item over an area that also holds a hardcoded-secret item gets `area overlaps excluded work`; so does one over an area holding a capacity-owned item whose completion deletes a live queue; an `affected_area` holding a sentence or URL is not offered; a note holding a password or a customer email never appears in the section, reworded or not; a multi-service runtime move names `migration-program-manager`; an over-provisioned deployment names `cost-optimization-sprint-planner`.
 - Smoke test: when the existing auth/crypto example is scored `Now` or `Next`, it resolves to `Other owner: security-review`; the section is present either way.
 
 ## Rollout
@@ -162,3 +162,7 @@ One pull request, documentation only. Rollback is a revert. C4f is in flight els
 
 - No usage data for the cap of 10.
 - Whether approved filing by an agent is wanted later.
+
+## Revision history
+
+- Revision 4 (after the code review of PR #397): the loop offer prompt now names the remediation loop, because "architecture friction" matched `codebase-architecture-review`'s routing pattern; `Existing ticket` shows only short ticket keys; both backlog-runner matrix rows link the handoff document.

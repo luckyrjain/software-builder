@@ -73,7 +73,7 @@ Nothing below has been filed or run. A person decides.
 | 2 | <assessor-written label> | Next | Other owner: `security-review` | `<ref>` |
 
 ### Loop offers
-- Rows <n>, <m>: "Remediate architecture friction in `<review_scope>`. Question: <one assessor-written sentence>"
+- Rows <n>, <m>: "Run the architecture remediation loop on `<review_scope>`. Question: <one assessor-written sentence>"
 
 ### Ticket drafts
 
@@ -91,8 +91,9 @@ Before filing, check whether the new ticket would match the backlog runner's `tr
 ```
 
 `Row` is the item's position in the ranked table. `Existing ticket` is filled for every item that has a
-`ticket_ref`, whatever its outcome; a ref that redaction would alter shows as `redacted`. The section is
-always present. With no `Now` or `Next` item it reads `None — no Now or Next items`. A subsection with
+`ticket_ref`, whatever its outcome. It shows the ref only when the ref is a short ticket key (such as
+`ABC-123`, `#123` or `owner/repo#123`) that redaction would not alter; a URL, free text or a ref that
+redaction would alter shows as `not shown`. The section is always present. With no `Now` or `Next` item it reads `None — no Now or Next items`. A subsection with
 nothing in it reads `None`.
 
 ## Content rules
@@ -102,8 +103,8 @@ draft fields.
 
 - Everything is in the assessor's own words. No verbatim text from `notes`, ticket bodies, `description`
   or repository files.
-- Only short identifiers (paths, a subsystem name, symbol names, existing ticket refs) come from input,
-  each in a code span with backticks removed.
+- Only short identifiers (paths, a subsystem name, symbol names, existing ticket refs that are short
+  ticket keys) come from input, each in a code span with backticks removed.
 - Never state a secret value or personal data (name, email, phone, address, customer or account
   identifier), in any wording, including a paraphrase or inside an identifier. Refer to it by kind and
   location. An identifier that holds either is treated as one redaction would alter.

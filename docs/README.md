@@ -203,7 +203,7 @@ Skills reference each other when a finding belongs in another workflow:
 | tech-debt-assessor | A "Now" priority debt item is really a multi-service migration | migration-program-manager |
 | tech-debt-assessor | A "Now" priority debt item is really a resource/cost problem | cost-optimization-sprint-planner |
 | tech-debt-assessor | A `Now` or `Next` debt item got a `Loop offer` (see [tech-debt-handoff.md](skill-framework/shared/tech-debt-handoff.md)) | architecture-remediation-loop |
-| tech-debt-assessor | A person read a ticket draft, accepts that the configured `tracker_query` may select it for unattended work, and will file it | backlog-runner |
+| tech-debt-assessor | A person read a ticket draft (see [tech-debt-handoff.md](skill-framework/shared/tech-debt-handoff.md)), accepts that the configured `tracker_query` may select it for unattended work, and will file it | backlog-runner |
 | implementation-planner | Plan is approved and its tasks are ready to execute | loop-task-implementer |
 | migration-program-manager | A blocked service's migration MR needs reviewing, not the portfolio rollup | pr-review |
 | production-readiness-review | Caller wants one specific dimension deep-dived, not the aggregated readiness rollup | pr-review / change-impact-analyzer / deployment-risk-review / security-review / observability-review / resilience-review / api-design-review / database-review / performance-review / capacity-planner / dependency-upgrade-review |

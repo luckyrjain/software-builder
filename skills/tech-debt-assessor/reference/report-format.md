@@ -58,7 +58,7 @@ Nothing below has been filed or run. A person decides.
 | 2 | <assessor-written label> | Next | Other owner: `security-review` | `<ref>` |
 
 ### Loop offers
-- Rows <n>, <m>: "Remediate architecture friction in `<review_scope>`. Question: <one assessor-written sentence>"
+- Rows <n>, <m>: "Run the architecture remediation loop on `<review_scope>`. Question: <one assessor-written sentence>"
 
 ### Ticket drafts
 
