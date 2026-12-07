@@ -6834,7 +6834,8 @@ def _cmd_read_result(args: argparse.Namespace) -> int:
     ``KeyboardInterrupt`` included, is ``IGNORE_RESULT`` and exit 2. A usage error is argparse's exit 2; ``--help`` exits 0 and prints no JSON, so
     a caller counts exit 0 or 1 only with the JSON, and success only with ``result`` equal to ``IMPROVED``. The JSON is built inside the
     signal-handler block and printed only after it has ended, so no failure of the reading leaves JSON on stdout; an ``OSError`` (a closed pipe
-    included) or ``KeyboardInterrupt`` during that print is exit 2 with nothing further printed (a part of the line may already be out)."""
+    included) or ``KeyboardInterrupt`` during that print is exit 2 with nothing further printed (a part of the line may already be out); stdout is
+    then pointed at ``os.devnull`` so the flush at interpreter exit keeps the status 2 (not 120) on a real closed pipe."""
     try:
         with _with_signal_handlers():
             data = _read_bounded(args.result, _MAX_INPUT_BYTES, nofollow=True)
@@ -6854,8 +6855,22 @@ def _cmd_read_result(args: argparse.Namespace) -> int:
     try:
         print(output, flush=True)
     except (OSError, KeyboardInterrupt):  # a closed pipe (BrokenPipeError) or a signal while writing: no result, nothing more printed
+        _silence_stdout()
         return 2
     return code
+
+
+def _silence_stdout() -> None:
+    """Point the stdout descriptor at ``os.devnull`` so the interpreter's flush at exit cannot fail again on a closed pipe (which would turn the
+    exit status into 120). Best effort: a stdout with no descriptor is left as it is, and a second interrupt here still leaves exit 2."""
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        try:
+            os.dup2(devnull, sys.stdout.fileno())
+        finally:
+            os.close(devnull)
+    except (OSError, ValueError, AttributeError, KeyboardInterrupt):
+        pass
 
 
 def main(argv: list[str] | None = None) -> int:

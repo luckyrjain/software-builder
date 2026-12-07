@@ -747,7 +747,8 @@ Every git read of base or head content in this section runs with `GIT_NO_REPLACE
 9. Run `cleanup` always, its stderr to a file of its own. Exit 1 with no stdout code, or `REMOVE_FAILED` when
    `grep -q` on that file only matches `claimed root is locked by another process`, is retried later; any other
    exit of that `grep -q` (the file missing or unreadable) is handled as locked, the side that fails closed: the
-   root is retried, never taken as gone.
+   root is retried, never taken as gone. Retries are at most 3, at least 60 s apart; a root still not removed
+   after them (a missing `<private>` included) is left in place and goes to a human as an environment fault.
 
    ```bash
    python3 -I -B "<skill_root>/scripts/benchmark_gate.py" cleanup --root "<root>" 2>"<private>/cleanup.err"
@@ -756,7 +757,9 @@ Every git read of base or head content in this section runs with `GIT_NO_REPLACE
 
 10. No result (any failed step): Lens B is still dispatched for its ordinary review, told there is none; the
     Orchestrator records the unresolved item `"benchmark_gate: no result for <head sha>: <step>"` itself. An
-    environment fault is never a Builder fault.
+    environment fault is never a Builder fault. `<step>` names the failed step; for a `read-result` exit 2 it is
+    `read-result: ` followed by that run's first stderr line verbatim (`IGNORE_RESULT`, `HARNESS_MISMATCH` or
+    `EXPECT_MISMATCH <key>`), or `IGNORE_RESULT` when it has none, so §9 tells a tamper-signal item by its text.
 11. Acceptance: for `IMPROVED` show the human the benchmark path and its escaped source
     (`GIT_NO_REPLACE_OBJECTS=1 git show <head>:<path>`), the projection, the path of the raw result file,
     `git diff --stat` and the non-benchmark diff (both also with `GIT_NO_REPLACE_OBJECTS=1`), the lines matched for any `BENCHMARK_AWARE_CODE` taken from the diff, every earlier
