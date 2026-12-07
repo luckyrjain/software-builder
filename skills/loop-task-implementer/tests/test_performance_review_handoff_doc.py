@@ -504,6 +504,26 @@ def test_doc_carries_the_parent_envelope_lint_and_completion_requirements():  # 
             "code, and human review",
         ),
         ("## Disclosed residuals", "an uppercase version suffix on a short stem, `useAESV2`"),
+        # the final-review fix wave
+        (
+            "## Completion rule and acceptance packet",
+            "Any change of head commit or merge-base, a clean rebase or merge-queue integration included, invalidates both "
+            "lens approvals and the gate result and acceptance.",
+        ),
+        ("## Completion rule and acceptance packet", "an unresolved item with evidence `benchmark_gate: latched <gate_sha256>`"),
+        (
+            "## Completion rule and acceptance packet",
+            "is closed as `REJECTED` with a rationale quoting the accepted `head_commit` (`orchestrator.md` §9); nothing closes "
+            "them before the rule holds.",
+        ),
+        ("## Obligations on the caller of compare", "`--no-build-isolation`, into that side's fresh venv."),
+        ("## Obligations on the caller of compare", "On the base side only, run `pip check` in the same scrubbed environment"),
+        ("## Obligations on the caller of compare", "test it only with `grep -q '^note: '`; a match"),
+        ("## Obligations on the caller of compare", "except a `-r` or `-c` line naming a file inside the base tree"),
+        ("## Disclosed residuals", "A repository with any submodule or LFS pointer gets no result."),
+        ("## Disclosed residuals", "an undeclared import, or a module only an extra provides, still fails only at run"),
+        ("## Disclosed residuals", "A daemon started by a head build hook can alter the base venv before its pins are taken"),
+        ("## Disclosed residuals", "The result's `digest` and the trace line counts are values the child chooses"),
         (  # the post-run-check note (C4f spec D3)
             "## Gate-result outcome table",
             "A result of the post-run check (`ISOLATION_REJECTED` or `EXPORT_REJECTED` at stage `ran`) replaces the "

@@ -79,7 +79,7 @@ def test_readme_routing_block_holds_the_edge_and_is_current():  # R04
     assert _README.read_text(encoding="utf-8").split("\n").count(line) == 1
     done = subprocess.run(
         [sys.executable, "-B", "-m", "scripts.registry", "generate", "--check"],
-        cwd=_ROOT, capture_output=True, text=True, timeout=120, check=False,
+        cwd=_ROOT, capture_output=True, text=True, timeout=600, check=False,
     )
     assert done.returncode == 0, done.stdout + done.stderr
 

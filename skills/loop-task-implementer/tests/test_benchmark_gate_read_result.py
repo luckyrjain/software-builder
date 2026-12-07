@@ -6,6 +6,7 @@ venv or git repository is involved. Design: docs/superpowers/specs/2026-12-03-c4
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -303,6 +304,20 @@ def test_any_exception_is_ignore_result(reader, monkeypatch, name, error):
 
     monkeypatch.setattr(bg, name, boom)
     refused(reader.run(reader.argv(path, line, 0)))
+
+
+def test_a_signal_as_the_handlers_are_restored_prints_no_json(reader, monkeypatch):
+    """Exit 2 never has JSON on stdout: the projection is printed only after the signal-handler block has ended."""
+    real = bg._with_signal_handlers
+
+    @contextlib.contextmanager
+    def interrupted_on_exit():
+        with real():
+            yield
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(bg, "_with_signal_handlers", interrupted_on_exit)
+    refused(reader.read(build()))
 
 
 # --- usage ----------------------------------------------------------------------------------------------------------------------------

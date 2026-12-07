@@ -3849,7 +3849,7 @@ def test_step12_keeps_a_pending_trace_mismatch_when_it_replaces_a_guard_ending(b
     result = _go(bcase, trace=PENDING, hook=_s12_edit_file_only, hook_on="trace")
     _finding_won(result)
     assert bcase.calls[1] == []  # the guard ended it before the measurement
-    assert result["trace_mismatch_seen"] is True and result["trace_fault"] is None
+    assert result["trace_mismatch_seen"] is True and result["trace_fault"] is None and result["side"] is None
 
 
 @posix_only
@@ -4504,6 +4504,27 @@ def test_cli_result_line_and_exit_codes(tmp_path, monkeypatch, capsys, name):
     assert stdout == bg.format_result_line(result, reason, parsed["interpreter_writable"], hashlib.sha256(data).hexdigest()) + "\n"  # the one builder, one line
     assert stdout == f"RESULT: {result} {reason} interpreter_writable={expected} sha256={hashlib.sha256(data).hexdigest()}\n"  # and the literal shape
     assert parse_compare_outcome(code, stdout, data) == exit_code  # a reader that hashes the file bytes agrees
+
+
+@posix_only
+def test_cli_read_result_accepts_what_a_real_compare_wrote_and_printed(tmp_path, monkeypatch, capsys):
+    """The workflow's two steps end to end: a fake-interpreter `compare` (children really run), then `read-result` on its file and its line."""
+    c = _bench_case(tmp_path, monkeypatch)
+    _seamed_compare(c)
+    out = c.out()
+    code, stdout, stderr = _run_main(capsys, _cli_compare_args(c, _gate_file(c), out, *(["--allow-writable-interpreter"] if c.allow else [])))
+    assert code in (0, 1) and stderr == "" and stdout.count("\n") == 1
+    normalized, _ = bg.validate_benchmark_gate(c.gate)
+    expect = {"base": c.base.commit, "head": c.head.commit, "harness": bg.harness_sha256(), "gate": bg.gate_sha256(normalized),
+              "benchmark": hashlib.sha256(BENCH_OK).hexdigest(), "origin": "BUILDER_AUTHORED"}
+    argv = ["read-result", "--exit-code", str(code), "--result-line", stdout.strip(), "--result", str(out)]
+    for name, value in expect.items():
+        argv += [f"--expect-{name}", value]
+    read_code, read_out, read_err = _run_main(capsys, argv)
+    projection = json.loads(read_out)
+    written = json.loads(Path(out).read_bytes())
+    assert read_code == code and read_err == "" and read_out.count("\n") == 1
+    assert (projection["result"], projection["reason"], projection["stage"]) == (written["result"], written["reason"], "ran")
 
 
 @posix_only

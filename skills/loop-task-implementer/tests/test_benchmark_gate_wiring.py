@@ -32,6 +32,8 @@ S4 = "## 4. Builder dispatch"
 S6 = "## 6. Neutral review package"
 S6A = "## 6a. Benchmark gate run"
 S7 = "## 7. Differentiated review lenses"
+S9 = "## 9. Adjudication"
+S_RECHECK = "### Bounded pre-completion external comment-thread recheck"
 S10 = "## 10. Review counters"
 S11 = "## 11. Remediation"
 S14 = "## 14. Base updates and merge queue"
@@ -198,6 +200,39 @@ def test_w5_pinned_sentence_is_in_its_section(path, heading, pinned):
                  id="no-replace-all-reads"),
     pytest.param(ORCHESTRATOR, S6A, "`GIT_NO_REPLACE_OBJECTS=1 git show <base>:<path>`", id="no-replace-requirements"),
     pytest.param(ORCHESTRATOR, S6A, "`GIT_NO_REPLACE_OBJECTS=1 git show <head>:<path>`", id="no-replace-acceptance"),
+    # the final-review fix wave
+    pytest.param(ORCHESTRATOR, S4, "If `allowed_actions.test` is not `true`, a gated task dispatches no Builder and escalates "
+                 "`MISSING_DECISION`", id="latch-needs-test"),
+    pytest.param(ORCHESTRATOR, S4, "a JSON file outside every repository", id="latch-file-outside-repositories"),
+    pytest.param(ORCHESTRATOR, S4, "record the unresolved item whose evidence is `benchmark_gate: latched <gate_sha256>`; only §9's "
+                 "closing rule closes it", id="latch-item"),
+    pytest.param(ORCHESTRATOR, S4, "Before every later dispatch of a gated task, Builder or Reviewer, run `validate` again and compare its "
+                 "`gate_sha256` with the latched one", id="validate-before-every-dispatch"),
+    pytest.param(ORCHESTRATOR, S9, "every unresolved `benchmark_gate: ` item raised for that head or merge-base, or for a superseded one",
+                 id="closing-rule"),
+    pytest.param(ORCHESTRATOR, S9, "`REJECTED`, with a rationale quoting the accepted `head_commit`", id="closing-rule-status"),
+    pytest.param(ORCHESTRATOR, S9, "An item raised for the accepted head after acceptance is closed the same way. Nothing is closed this "
+                 "way before the rule holds", id="closing-rule-bounds"),
+    pytest.param(LIFECYCLE, OVERLAY, "`benchmark_gate: latched <gate_sha256>`", id="overlay-latch-item"),
+    pytest.param(LIFECYCLE, OVERLAY, "is closed as `REJECTED` with a rationale quoting the accepted `head_commit`", id="overlay-closing-rule"),
+    pytest.param(LIFECYCLE, OVERLAY, "nothing closes them before the rule holds", id="overlay-closing-bound"),
+    pytest.param(ORCHESTRATOR, S6A, "the `benchmark_gate: ` items are then closed as §9 says", id="acceptance-closes"),
+    pytest.param(ORCHESTRATOR, S6A, "a match (its exit 0: a submodule left empty or an LFS pointer left unresolved) is no result (step 10), "
+                 "an environment fault, never a Builder finding", id="export-note"),
+    pytest.param(ORCHESTRATOR, S6A, "a missing declared runtime requirement fails the base side's `pip check` (step 5)", id="pip-check-step-2"),
+    pytest.param(ORCHESTRATOR, S6A, "On the base side only, after its project install and before its bytecode removal, `pip check` runs",
+                 id="pip-check-base-only"),
+    pytest.param(ORCHESTRATOR, S6A, "A `-r` or `-c` line naming a file inside the base tree is allowed", id="includes-inside-base"),
+    pytest.param(ORCHESTRATOR, S6A, "never by task text or head content; with neither, no result", id="no-requirements-path"),
+    pytest.param(ORCHESTRATOR, S6A, "written once step 3 has created the private directory", id="private-directory-first"),
+    pytest.param(ORCHESTRATOR, S6A, "each a new `mktemp -d` directory outside `<root>` and every checkout, fresh for each side",
+                 id="placeholders"),
+    pytest.param(ORCHESTRATOR, S6A, "`<repo>` is the Orchestrator's checkout that holds both commits", id="repo-placeholder"),
+    pytest.param(ORCHESTRATOR, S6A, "`cleanup` the old root, take a new `<root>`, redo the provisioning steps (exports, venvs, requirement "
+                 "installs, pins, project installs, checks) head first", id="attempt-2-reprovisions"),
+    pytest.param(ORCHESTRATOR, S6A, "`grep -q` on that file only matches `claimed root is locked by another process`", id="cleanup-grep"),
+    pytest.param(ORCHESTRATOR, S6A, "how far the merge-base is behind the base-branch tip", id="acceptance-base-lag"),
+    pytest.param(ORCHESTRATOR, S_RECHECK, "a gated task keeps §7's order", id="recheck-keeps-lens-order"),
 ])
 def test_wiring_rule_is_stated_in_its_section(path, heading, pinned):
     assert pinned in section(path, heading)
@@ -230,7 +265,7 @@ def test_w6_the_gate_run_installs_requirements_then_snapshots_then_installs_the_
     assert step, "the gate run has no step 5"
     lines = _fenced(step.group(0))
     first = [next((i for i, line in enumerate(lines) if needle in line), None)
-             for needle in ("-r <requirements>", "snapshot-venv", "--no-deps --no-build-isolation")]
+             for needle in ('-r "<requirements>"', "snapshot-venv", "--no-deps --no-build-isolation")]
     assert None not in first, f"a step 5 command is missing: {first}"
     assert first[0] < first[1] < first[2]
 
@@ -370,6 +405,37 @@ def test_p19_lens_a_excepts_only_the_benchmark_file_from_the_benchmark_aware_cod
     pytest.param(BUILDER, B_GATE, "You never run `compare`, `snapshot-venv` or `harness-sha256`", id="builder-never-runs"),
     pytest.param(BUILDER, B_GATE, "a `run-once` digest is not evidence", id="builder-digest"),
     pytest.param(BUILDER, B_GATE, "Every command in this subsection needs `allowed_actions.test`", id="builder-allowed-test"),
+    pytest.param(BUILDER, B_GATE, "When its value is `null`, run none of this subsection and say so in `known_limitations`", id="builder-null"),
+    pytest.param(BUILDER, B_GATE, "a symbolic link or submodule at an import root", id="builder-linked-import-root"),
+    pytest.param(BUILDER, B_GATE, "which would otherwise be a checkout of the change", id="builder-relative-path-reason"),
+    pytest.param(BUILDER, B_GATE, "the merge-base of your work and the base branch, derived with `GIT_NO_REPLACE_OBJECTS=1`",
+                 id="builder-merge-base-no-replace"),
+    pytest.param(BUILDER, B_GATE, "a match (a submodule left empty or an LFS pointer left unresolved) means you cannot provision",
+                 id="builder-export-note"),
+    pytest.param(BUILDER, B_GATE, "A `-r` or `-c` line naming a file inside the base tree is allowed", id="builder-includes"),
+    pytest.param(BUILDER, B_GATE, "a missing declared runtime requirement fails `pip check`", id="builder-pip-check"),
 ])
 def test_wiring_rule_is_stated_for_the_reviewer_and_builder(path, heading, pinned):
     assert pinned in section(path, heading)
+
+
+def test_the_builder_names_every_tripwire_token():
+    text = section(BUILDER, B_GATE)
+    assert [token for token in bg._TRIPWIRE_TOKENS if f"`{token.decode()}" not in text] == []
+
+
+def test_both_export_logs_are_tested_for_notes():
+    assert sum("grep -q '^note: '" in line for line in _fenced(_raw_section(ORCHESTRATOR, S6A))) == 1  # the head line; the base is "the same way"
+    assert "`<private>/base-export.err`" in section(ORCHESTRATOR, S6A)
+    assert "grep -q '^note: ' \"<private>/base-export.err\"" in _fenced(_raw_section(BUILDER, B_GATE))
+
+
+def test_the_base_pip_check_is_the_project_install_line_with_pip_check_in_both_files():
+    """`pip check` runs on the base side only, in the scrubbed environment of the installs; builder.md writes the same line."""
+    def check_lines(path, heading):
+        return [line for line in _fenced(_raw_section(path, heading)) if line.endswith("-m pip check")]
+
+    gate_run = check_lines(ORCHESTRATOR, S6A)
+    (project,) = [line for line in _fenced(_raw_section(BUILDER, B_GATE)) if "--no-deps --no-build-isolation" in line]
+    assert gate_run == check_lines(BUILDER, B_GATE) == [project.replace('pip install --no-compile --no-deps --no-build-isolation -e "<root>/base"',
+                                                                         "pip check")]
