@@ -94,10 +94,14 @@ def _placeholder_value(flag: str) -> str:
     return "PRE_EXISTING" if flag == "--expect-origin" else "x"
 
 
+_STDERR_REDIRECT = r' 2>"(<private>/[a-z][a-z0-9-]*\.err)"$'
+
+
 def _argv(line: str) -> list[str]:
     """The arguments after the script path, each ``<...>`` placeholder replaced by a value keyed on the flag before it. A trailing stderr
-    redirect of the one form ``2>"<path>"`` is dropped first: the shell, not the parser, takes it."""
-    tokens = shlex.split(re.sub(r' 2>"[^"]+"$', "", line))
+    redirect of the one form ``2>"<private>/<name>.err"`` is dropped first: the shell, not the parser, takes it. Any other trailing text stays
+    and reaches the parser."""
+    tokens = shlex.split(re.sub(_STDERR_REDIRECT, "", line))
     script = next(i for i, token in enumerate(tokens) if token.endswith("benchmark_gate.py"))
     argv, flag = [], ""
     for token in tokens[script + 1:]:
@@ -237,6 +241,10 @@ def test_w5_pinned_sentence_is_in_its_section(path, heading, pinned):
     pytest.param(ORCHESTRATOR, S6A, "`grep -q` exit 0 is a match; exit 1 is no match and the run goes on; any other exit (the file missing or "
                  "unreadable) is no result", id="export-grep-fails-closed"),
     pytest.param(ORCHESTRATOR, S6A, "any other exit of that `grep -q` (the file missing or unreadable) is handled as locked", id="cleanup-grep-fails-closed"),
+    pytest.param(ORCHESTRATOR, S6A, "Retries are at most 3, at least 60 s apart; a root still not removed after them (a missing `<private>` "
+                 "included) is left in place and goes to a human as an environment fault", id="cleanup-retry-cap"),
+    pytest.param(ORCHESTRATOR, S6A, "for a `read-result` exit 2 it is `read-result: ` followed by that run's first stderr line verbatim",
+                 id="no-result-step-carries-read-result-line"),
     pytest.param(ORCHESTRATOR, S6A, "mirrored under a fresh `<private>/req/` by its path in the base tree", id="requirements-mirror"),
     pytest.param(ORCHESTRATOR, S6A, "an include that resolves outside the base tree is no result", id="include-outside-base"),
     pytest.param(ORCHESTRATOR, S6A, "every unresolved tamper-signal item", id="acceptance-shows-tamper-items"),
@@ -408,6 +416,8 @@ def test_p19_lens_a_excepts_only_the_benchmark_file_from_the_benchmark_aware_cod
     pytest.param(REVIEWER, R_GATE, "Lens B always raises one gate finding when the package carries a result", id="one-gate-finding"),
     pytest.param(REVIEWER, R_GATE, "`trace_fault` or `trace_mismatch_seen`", id="trace-signals"),
     pytest.param(BUILDER, B_GATE, "come from the **base** commit only", id="builder-base-requirements"),
+    pytest.param(BUILDER, B_GATE, "Retries are at most 3, at least 60 s apart; a root still there after them is reported with its path in "
+                 "`known_limitations`", id="builder-cleanup-retry-cap"),
     pytest.param(BUILDER, B_GATE, "`GIT_NO_REPLACE_OBJECTS=1 git show <base>:<path>`", id="builder-no-replace"),
     pytest.param(BUILDER, B_GATE, "names a local path, is editable (`-e`), or names a VCS or URL source", id="builder-requirement-lines"),
     pytest.param(BUILDER, B_GATE, "new empty directory as the working directory", id="builder-empty-directory"),
@@ -441,9 +451,16 @@ def test_every_export_and_cleanup_line_sends_its_stderr_to_the_file_its_grep_rea
         lines = [line for line in fenced_commands(path) if re.search(r'benchmark_gate\.py" (export|cleanup) ', line)]
         assert lines
         for line in lines:
-            redirect = re.search(r' 2>"([^"]+)"$', line)
+            redirect = re.search(_STDERR_REDIRECT, line)
             assert redirect, line
             assert any(other.startswith("grep -q ") and other.endswith(f'"{redirect.group(1)}"') for other in fenced_commands(path)), line
+
+
+@pytest.mark.parametrize("target", ["/tmp/cleanup.err", "<private>/cleanup.log", "<root>/cleanup.err", "<private>/../cleanup.err"])
+def test_only_a_private_err_redirect_is_stripped_before_parsing(target):
+    line = f'python3 -I -B "<skill_root>/scripts/benchmark_gate.py" cleanup --root "<root>" 2>"{target}"'
+    assert _argv(line)[-1].startswith("2>")  # kept, so the real parser refuses the line
+    assert _argv(line.replace(target, "<private>/cleanup.err")) == ["cleanup", "--root", "x"]
 
 
 def test_both_export_logs_are_tested_for_notes():

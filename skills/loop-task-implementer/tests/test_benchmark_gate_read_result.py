@@ -385,3 +385,17 @@ def test_a_real_isolated_process_reads_a_result(reader):
     path, line = reader.write(build())
     done = subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), *reader.argv(path, line, 0)], capture_output=True, text=True, timeout=60)
     assert done.returncode == 0 and done.stderr == "" and json.loads(done.stdout)["result"] == "IMPROVED"
+
+
+@posix_only
+def test_a_real_closed_pipe_on_stdout_is_exit_2_not_120(reader):
+    """With the reading end of stdout closed, the print fails and the flush at interpreter exit must not turn the status into 120."""
+    path, line = reader.write(build())
+    read_end, write_end = os.pipe()
+    os.close(read_end)
+    try:
+        done = subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), *reader.argv(path, line, 0)], stdout=write_end,
+                              stderr=subprocess.PIPE, text=True, timeout=60)
+    finally:
+        os.close(write_end)
+    assert done.returncode == 2 and done.stderr == ""
