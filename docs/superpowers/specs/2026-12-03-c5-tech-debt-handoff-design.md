@@ -1,6 +1,6 @@
 # C5 `tech-debt-assessor` handoff — system design
 
-Revision 5. Source: [architecture review](2026-12-03-c5-tech-debt-handoff-architecture-review.md) (Approved with conditions, 8 conditions). Base: `origin/main` at `4b9ef0c5`.
+Revision 6. Source: [architecture review](2026-12-03-c5-tech-debt-handoff-architecture-review.md) (Approved with conditions, 8 conditions). Base: `origin/main` at `4b9ef0c5`.
 
 Assumption carried from the review: **drafts only**. No agent files a ticket, even after approval.
 
@@ -114,7 +114,7 @@ These apply to **every string in `Handoff offers`**: table cells, `review_scope`
 - One offer per distinct bounded area; items sharing an area share the offer.
 - The offer carries a `review_scope`, row numbers and one question. It carries no `repo_context` (the caller supplies it), no ledger row, disposition, budget change, merge authority or gate waiver.
 - The loop's discovery pass is free to retain nothing. The assessor's score never decides a disposition.
-- The loop prompt, including `review_scope` and the question, contains none of these, in any letter case: `existing codebase architecture`, `architecture friction`, `refactoring opportunity`, `refactoring opportunities` or `change locality` (they route to `codebase-architecture-review`), or a pull or merge request number such as `PR #12`, `MR !3`, `pull request 12` or `merge request 12` (the loop's routing excludes a prompt that has one). The assessor rewords the question to avoid them; if `review_scope` would contain one, it names the area by its paths instead.
+- The loop prompt, including `review_scope` and the question, routes to `architecture-remediation-loop` alone. In any letter case it uses no trigger phrase that [skill-routing.md](../../skill-framework/shared/skill-routing.md) lists for another skill (for example `existing codebase architecture`, `architecture friction`, `refactoring opportunity`, `change locality`, `bounded context`, `ADR`, `architecture review`, `proposed architecture`, `blast radius` or `deployment risk`), and nothing shaped like a pull or merge request number: `PR`, `MR`, `pull request` or `merge request` followed by digits, with or without a space, `#` or `!` in between, which the loop's routing excludes. Both apply to text inside a path too, such as `docs/adr/` or `src/pr2/`. The assessor rewords the question to avoid them. If a path in `review_scope` contains one, it names the nearest parent path that does not; if no such parent is still a bounded area, the item is treated as `Not offered: area not bounded`.
 
 ## Filing and the backlog runner
 
@@ -153,7 +153,7 @@ One pull request, documentation only. Rollback is a revert. C4f is in flight els
 
 - Every rule above is prose a model applies. Nothing in code enforces eligibility, exclusion, the cap or the no-copy rule.
 - A paraphrase can carry the intent of hostile source text into a draft. The reader of the draft is the control.
-- A filed ticket reaches the executor with no origin flag; only the general Blocking standard applies.
+- A filed ticket reaches the executor with no origin flag; only the general Blocking standard applies. This handoff adds no Blocking-standard condition.
 - Whether a filed ticket matches `tracker_query` is checked by the person alone.
 - Nothing in code stops a reworded secret or personal detail from reaching a draft.
 - A loop run over an offered area may retain work that belongs to a database, performance, dependency, migration, cost or capacity owner; only overlap with security and outside-the-repository items blocks an offer.
@@ -166,5 +166,6 @@ One pull request, documentation only. Rollback is a revert. C4f is in flight els
 
 ## Revision history
 
+- Revision 6 (after the review of revision 5): the loop prompt rule now covers every other skill's trigger phrases, not only `codebase-architecture-review`'s, and paths that contain a trigger phrase or a request-number shape (`docs/adr/`, `src/pr2/`). Such a path is replaced by its nearest clean parent path, or the area counts as not bounded. The residual about the Blocking standard now carries the sentence the shared document already had (architecture review condition 6).
 - Revision 5 (after the code review of PR #397, item 1): a new offer rule keeps the loop prompt free of the phrases that route to `codebase-architecture-review` and of pull or merge request numbers, which the loop's own routing excludes. Before, a question written with those words would also have matched another skill, or none.
 - Revision 4 (after the code review of PR #397): the loop offer prompt now names the remediation loop, because "architecture friction" matched `codebase-architecture-review`'s routing pattern; `Existing ticket` shows only short ticket keys; both backlog-runner matrix rows link the handoff document.

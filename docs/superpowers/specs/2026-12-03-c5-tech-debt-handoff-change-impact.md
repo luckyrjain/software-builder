@@ -1,6 +1,6 @@
 # C5 `tech-debt-assessor` handoff — change impact
 
-Target: [design revision 3](2026-12-03-c5-tech-debt-handoff-design.md) against `origin/main` at `4b9ef0c5`. State: proposed. Coverage: `PARTIAL` — validators were read, not run, at analysis time.
+Target: [design revision 3; revisions 4 to 6 are review follow-ups in the same pull request](2026-12-03-c5-tech-debt-handoff-design.md) against `origin/main` at `4b9ef0c5`. State: proposed. Coverage: `PARTIAL` — validators were read, not run, at analysis time.
 
 ## Impacted surfaces
 
