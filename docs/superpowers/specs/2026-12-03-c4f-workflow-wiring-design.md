@@ -28,7 +28,9 @@ then the parent. The code of `benchmark_gate.py` ("bg") wins over any prose.
 - final-review fix wave (no new revision number): closing rule for superseded `benchmark_gate: ` items; latch
   item; export notes and base-side `pip check` are no result; `-r`/`-c` includes inside the base tree; `validate`
   before every dispatch; no Builder without `allowed_actions.test`; placeholders, retry and cleanup wording;
-  `read-result` prints after the signal block; residuals.
+  `read-result` prints after the signal block; residuals. Re-review: export and cleanup lines carry `2>"<file>"` and
+  their `grep -q` fails closed; requirement files mirrored under `<private>/req/`; tamper-signal items outside the
+  closing rule; `read-result`'s final print inside the crash contract.
 
 ## 1. Premises (read on `4b9ef0c5`)
 
@@ -240,7 +242,9 @@ each failure meaning "cannot provision".
    that rule holds for the current head and merge-base, every unresolved `benchmark_gate: ` item raised for that
    head or merge-base or a superseded one (the latch item included), and any raised for the accepted head after
    acceptance, is `REJECTED` with a rationale quoting the accepted `head_commit`; nothing before. `ACCEPTED`
-   blocking findings are not unresolved items and stay under §10/§11. (Status and rationale are §9's own; the
+   blocking findings are not unresolved items and stay under §10/§11. Tamper-signal items (`HARNESS_MISMATCH`,
+   `EXPECT_MISMATCH`, `ISOLATION_REJECTED`/`EXPORT_CHANGED` at `ran`) are excluded: they close only by an explicit human
+   decision quoting them, and the acceptance packet lists every unresolved one. (Status and rationale are §9's own; the
    state schema's `findings.items` is an open map: no schema or validator change.)
 9. §10/§11: named exception for an accepted 10(a) finding: escalate at once (`MISSING_DECISION`), no
    `dirty_review_count` charge, no remediation Builder.
@@ -281,7 +285,9 @@ Every git read of base or head content in §6a (steps 2 and 11 included) runs wi
    no result (a build backend can ask for one only at build time, for example `editables` for an editable hatchling
    build). A `-r` or `-c` line naming a file inside the base tree is allowed (copied, relative layout kept, never
    escaping the tree); any other local-path line still fails. With neither `benchmark_requirements_path` nor a file
-   named by repository policy: no result. The files are written into the private directory once step 3 created it.
+   named by repository policy: no result. The files are written into the private directory once step 3 created it,
+   each mirrored under a fresh `<private>/req/` by its path in the base tree (`<requirements>` is the mirrored first
+   file); an include resolving outside the base tree is no result.
 3. Work areas: a dispatch-unique root `<fixed-parent>/<name>` (`[A-Za-z0-9][A-Za-z0-9_-]{7,63}`) and a private
    directory from `mktemp -d`, outside it, for the gate file (the raw `benchmark_gate` **value**, not the
    `specialist_inputs` object `validate` takes), requirements, snapshots, logs and results.
@@ -303,8 +309,9 @@ Every git read of base or head content in §6a (steps 2 and 11 included) runs wi
    created only after the head install has finished. `<empty-directory>`, `<fresh-home>` and `<fresh-tmp>` are each a
    new `mktemp -d` directory outside `<root>` and every checkout, fresh per side; `<requirements>` is quoted, the
    absolute path of the copy in `<private>`; `<repo>` is the Orchestrator's checkout holding both commits. Each
-   `export`'s stderr goes to its own file, tested only with `grep -q '^note: '`: a match is no result (environment
-   fault, never a Builder finding). On the base side only, after its project install and before bytecode removal,
+   `export`'s stderr goes to its own file (`2>"<file>"` on the fenced line; W2 drops that one trailing form before
+   parsing), tested only with `grep -q '^note: '`: a match is no result (environment fault, never a Builder finding);
+   grep exit 1 goes on; any other grep exit is no result. On the base side only, after its project install and before bytecode removal,
    `env -i <same prefix, new HOME and TMPDIR> "<root>/base-venv/bin/python" -I -B -m pip check`, output to its own log,
    exit status only; failure is no result. Not on the head side: head dependency metadata equals the base's unless a
    protected file changed, which `compare` reports itself, and a head-side check would pre-empt that Builder-fixable
@@ -324,7 +331,8 @@ Every git read of base or head content in §6a (steps 2 and 11 included) runs wi
    new head does not clear it. Every other non-`IMPROVED` ending waits for a human or a new head. Hold every
    projection of the task and count every `compare` call.
 9. `cleanup --root <root>` always, its stderr to its own file; exit 1 with no stdout code, or `REMOVE_FAILED` whose
-   stderr file (that file only) matches `claimed root is locked by another process` (`grep -q`), is retried later.
+   stderr file (that file only, `2>"<file>"` on the fenced line) matches `claimed root is locked by another process`
+   (`grep -q`), is retried later; any other grep exit is handled as locked (retried, never taken as gone).
 10. No result (any failed step): Lens B is still dispatched for its ordinary review, told there is none; the
     Orchestrator records the unresolved item `"benchmark_gate: no result for <head sha>: <step>"` itself. An
     environment fault is never a Builder fault.
@@ -378,7 +386,8 @@ Precedence rank 2 names the benchmark class and says counting it there gives it 
   Fix wave: the `overlay_benchmark_file` docstring names `git ls-tree <base> -- <path>`; "Calling order" and
   "Provisioning contract" say the requirement set installs from a new empty directory, and "Calling order" names the
   base-side `pip check`; `read-result` builds its JSON inside the signal-handler block and prints it after, so an
-  exit 2 never has JSON on stdout.
+  exit 2 never has JSON on stdout; an `OSError` (a closed pipe included) or `KeyboardInterrupt` during the final
+  print is exit 2 with nothing further printed.
 - `classify_performance_finding.py`: module docstring only ("Nothing calls this function until C4f", "today it gates
   only incident_rca_origin tasks; C4f extends it", "until C4f the only stop …") restated for the wired state: still
   no workflow caller (D4); condition 9 gates the three origins.

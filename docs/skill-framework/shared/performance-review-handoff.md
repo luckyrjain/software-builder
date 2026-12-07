@@ -372,7 +372,8 @@ At the latch the Orchestrator also records an unresolved item with evidence `ben
 resume. Once the positive rule holds for the current head and merge-base, every unresolved `benchmark_gate: ` item
 raised for that head or merge-base or for a superseded one, and any raised for the accepted head after acceptance,
 is closed as `REJECTED` with a rationale quoting the accepted `head_commit` (`orchestrator.md` §9); nothing closes
-them before the rule holds.
+them before the rule holds. A tamper-signal item (`HARNESS_MISMATCH`, `EXPECT_MISMATCH`, or `ISOLATION_REJECTED`
+with detail `EXPORT_CHANGED` at stage `ran`) is excluded and closes only by an explicit human decision quoting it.
 
 **Acceptance packet** (`orchestrator.md` §6a step 11). For an `IMPROVED` result the request to the human shows
 the benchmark path and its escaped source, the full `benchmark_gate_result` projection, including `host_check`,
@@ -419,7 +420,8 @@ docstring is authoritative.
 - Provision the head first, then the base.
 - Dependency requirements come from the base commit only, never from task text or head content. A line there that
   names a local path, is editable, or names a VCS or URL source fails provisioning, except a `-r` or `-c` line
-  naming a file inside the base tree, which is copied too, keeping its relative path; no index, find-links or
+  naming a file inside the base tree; every file is mirrored under a fresh `<private>/req/` by its path in the
+  base tree, and an include that resolves outside the base tree is no result; no index, find-links or
   direct-URL option is taken from repository content. Only what the caller passes in directly is excepted.
 - The requirement set holds the project's runtime and build requirements plus `pytest`, not `pytest-cov`, and
   installs with a new empty directory as the working directory.
@@ -431,7 +433,8 @@ docstring is authoritative.
   the bytecode removal; read only its exit status. A failure is no result: `--no-deps` resolves nothing, so a
   declared runtime requirement missing from the set fails there and not at an install.
 - Send each `export`'s stderr to a file of its own and test it only with `grep -q '^note: '`; a match (a
-  submodule left empty or an LFS pointer left unresolved) is no result, an environment fault.
+  submodule left empty or an LFS pointer left unresolved), or a `grep` exit other than 0 or 1, is no result, an
+  environment fault.
 - After the install and before `compare`, remove every `__pycache__` and `.pyc` under the venv's site-packages.
 - For a writable interpreter, byte-compile its stdlib before the first `snapshot-venv` (`precompile_stdlib.py`).
 - Each project venv is CPython >= 3.12.

@@ -646,9 +646,10 @@ Every git read of base or head content in this section runs with `GIT_NO_REPLACE
 2. Dependency requirements come from the **base** commit only (`GIT_NO_REPLACE_OBJECTS=1 git show <base>:<path>`,
    written once step 3 has created the private directory, into it), the path being `benchmark_requirements_path` or one named
    by repository policy read at base, never by task text or head content; with neither, no result. No index,
-   find-links or direct-URL option is taken from repository content unless the caller supplied it. A `-r` or
-   `-c` line naming a file inside the base tree is allowed: that file is copied too, keeping its path relative
-   to the first file, never escaping the base tree. Any other line in those files that names a local path, is
+   find-links or direct-URL option is taken from repository content unless the caller supplied it. Each file is
+   mirrored under a fresh `<private>/req/` by its path in the base tree. A `-r` or `-c` line naming a file inside
+   the base tree is allowed: that file is mirrored too; an include that resolves outside the base tree is no
+   result. Any other line in those files that names a local path, is
    editable (`-e`), or names a VCS or URL source fails the step (no result); the only exception is an option
    or line the caller passes in directly, never the content of a repository file: pip resolves a relative
    path against the working directory, a checkout of the change. The set holds the runtime **and build**
@@ -679,12 +680,13 @@ Every git read of base or head content in this section runs with `GIT_NO_REPLACE
    project **editable only**; remove every `__pycache__` and `.pyc` under that venv's site-packages. `<repo>` is
    the Orchestrator's checkout that holds both commits. `<empty-directory>`, `<fresh-home>` and `<fresh-tmp>` are
    each a new `mktemp -d` directory outside `<root>` and every checkout, fresh for each side. `<requirements>` is
-   the absolute path of the copy in `<private>`. Each `export` writes its stderr to a file of its own, tested only
-   with the `grep -q` below: a match (its exit 0: a submodule left empty or an LFS pointer left unresolved) is no
-   result (step 10), an environment fault, never a Builder finding.
+   the absolute path of the mirrored first file under `<private>/req/`. Each `export` writes its stderr to a file
+   of its own, tested only with the `grep -q` below: a match (a submodule left empty or an LFS pointer left
+   unresolved) is no result (step 10), an environment fault, never a Builder finding. `grep -q` exit 0 is a
+   match; exit 1 is no match and the run goes on; any other exit (the file missing or unreadable) is no result.
 
    ```bash
-   python3 -I -B "<skill_root>/scripts/benchmark_gate.py" export --repo "<repo>" --commit "<head-commit>" --dest "<root>/head"
+   python3 -I -B "<skill_root>/scripts/benchmark_gate.py" export --repo "<repo>" --commit "<head-commit>" --dest "<root>/head" 2>"<private>/head-export.err"
    grep -q '^note: ' "<private>/head-export.err"
    "<interpreter>" -I -m venv "<root>/head-venv"
    (cd "<empty-directory>" && env -i PATH="<root>/head-venv/bin:/usr/bin:/bin" HOME="<fresh-home>" TMPDIR="<fresh-tmp>" PYTHONDONTWRITEBYTECODE=1 PIP_CONFIG_FILE=/dev/null PIP_NO_CACHE_DIR=1 "<root>/head-venv/bin/python" -I -B -m pip install --no-compile -r "<requirements>")
@@ -743,10 +745,13 @@ Every git read of base or head content in this section runs with `GIT_NO_REPLACE
    head does not clear it. Every other non-`IMPROVED` ending waits for a human or a new head. Hold every
    projection of the task and count every `compare` call.
 9. Run `cleanup` always, its stderr to a file of its own. Exit 1 with no stdout code, or `REMOVE_FAILED` when
-   `grep -q` on that file only matches `claimed root is locked by another process`, is retried later.
+   `grep -q` on that file only matches `claimed root is locked by another process`, is retried later; any other
+   exit of that `grep -q` (the file missing or unreadable) is handled as locked, the side that fails closed: the
+   root is retried, never taken as gone.
 
    ```bash
-   python3 -I -B "<skill_root>/scripts/benchmark_gate.py" cleanup --root "<root>"
+   python3 -I -B "<skill_root>/scripts/benchmark_gate.py" cleanup --root "<root>" 2>"<private>/cleanup.err"
+   grep -q 'claimed root is locked by another process' "<private>/cleanup.err"
    ```
 
 10. No result (any failed step): Lens B is still dispatched for its ordinary review, told there is none; the
@@ -755,7 +760,8 @@ Every git read of base or head content in this section runs with `GIT_NO_REPLACE
 11. Acceptance: for `IMPROVED` show the human the benchmark path and its escaped source
     (`GIT_NO_REPLACE_OBJECTS=1 git show <head>:<path>`), the projection, the path of the raw result file,
     `git diff --stat` and the non-benchmark diff (both also with `GIT_NO_REPLACE_OBJECTS=1`), the lines matched for any `BENCHMARK_AWARE_CODE` taken from the diff, every earlier
-    projection with `trace_fault` or `trace_mismatch_seen`, the count of `compare` calls, how far the merge-base
+    projection with `trace_fault` or `trace_mismatch_seen`, every unresolved tamper-signal item (§9), the count of
+    `compare` calls, how far the merge-base
     is behind the base-branch tip (the commit count and the tip's commit date, both with
     `GIT_NO_REPLACE_OBJECTS=1`), and the checklist of
     [performance-review-handoff.md](../../../docs/skill-framework/shared/performance-review-handoff.md). A
@@ -906,7 +912,9 @@ it: only the §17 positive rule does. **Closing rule:** once that rule holds for
 every unresolved `benchmark_gate: ` item raised for that head or merge-base, or for a superseded one (the
 `latched` item of §4 included), is closed: `REJECTED`, with a rationale quoting the accepted `head_commit`. An
 item raised for the accepted head after acceptance is closed the same way. Nothing is closed this way before
-the rule holds; an `ACCEPTED` blocking finding is not an unresolved item and stays under §10 and §11.
+the rule holds; an `ACCEPTED` blocking finding is not an unresolved item and stays under §10 and §11. A tamper-signal
+item (§6a step 7's `HARNESS_MISMATCH` or `EXPECT_MISMATCH`, step 8's `ISOLATION_REJECTED` with detail
+`EXPORT_CHANGED` at stage `ran`) is excluded: it closes only by an explicit human decision quoting it.
 
 ### Builder rebuttal
 
