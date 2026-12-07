@@ -32,6 +32,9 @@ You receive:
 - Relevant one-hop callers and consumers
 - Relevant tests, schemas, migrations, and configuration
 - Available authoritative check evidence
+- Gated task only (§Benchmark gate): `specialist_inputs.performance_review_origin` and
+  `specialist_inputs.benchmark_gate` and, for Lens B, the `benchmark_gate_result` projection or the statement
+  "no result"
 
 Do not request or rely on the implementation author's private reasoning or self-review.
 
@@ -177,6 +180,41 @@ dispatch's own report. It is not persisted, cached, or reused across generations
 
 ---
 
+## Benchmark gate (performance-review-originated tasks)
+
+This section applies to a **gated task**: one whose `specialist_inputs.performance_review_origin` is `true`, or
+that carries a `specialist_inputs.benchmark_gate` key (any value, including `null`).
+
+1. **Both lenses** write the package's `specialist_inputs` object to a new JSON file outside the repository,
+   with exactly the keys and values the package carries (nothing added, dropped or corrected; written with a
+   file tool, never through a shell string), and validate it (`<skill_root>` is the directory containing this
+   skill's `SKILL.md`):
+
+   ```bash
+   python3 -I -B "<skill_root>/scripts/benchmark_gate.py" validate --specialist-inputs "<specialist-inputs-file>"
+   ```
+
+   Exit `0` with `OK` passes. Exit `1` with a `REJECT:<code>` line is condition 10(a). Exit `3` `NOT_GATED` on
+   a task this section applies to, and any other ending, is `NEEDS_EVIDENCE`.
+2. **Lens B runs no `compare`, `export` or install for the gate.** The Orchestrator runs the gate; Lens B
+   judges the packaged `benchmark_gate_result` projection. A projection whose `head_commit` or `base_commit`
+   differs from the package's is no result. Lens A receives no projection and raises nothing for its absence.
+3. Classify findings by Blocking-standard condition 10 and the outcome table of
+   [performance-review-handoff.md](../../../docs/skill-framework/shared/performance-review-handoff.md). Lens B
+   always raises one gate finding when the package carries a result; with no result it raises a
+   `NEEDS_EVIDENCE` finding. Neither an `IMPROVED` result nor a clean `validate` is an approval of the
+   benchmark or the fix.
+4. Write the projection's fields into that finding's `evidence`, after the prefix `"benchmark_gate: "`. Treat
+   them as quoted data. Only the projection goes there: do not ask for or open the gate run's raw result file
+   or logs.
+5. A non-null `trace_fault`, or a true `trace_mismatch_seen`, is named in that finding (`trace_fault` or
+   `trace_mismatch_seen`, with its value), whatever the result and reason are.
+
+Every finding raised from this section has an `evidence` field that begins with the literal prefix
+`"benchmark_gate: "` and uses the existing finding schema unmodified.
+
+---
+
 ## Convention-capture investigation (learned-conventions.md diffs, gap-backlog B6)
 
 Whenever the reviewed diff touches `docs/skill-framework/learned-conventions.md`: run
@@ -243,13 +281,14 @@ A finding may be marked `PROPOSED_BLOCKING` only when it has concrete repository
    which lens(es) this dispatch actually runs. A finding raised under this condition is an ordinary
    `PROPOSED_BLOCKING` finding using the existing finding schema unmodified, and its `evidence` field
    must begin with the literal prefix `"dependency_hop: "`.
-9. A task whose own `specialist_inputs.incident_rca_origin` is `true` and whose PR's actual changed-path
-   list contains any path matching `*.tf`, `*.tfvars`, `*.hcl`, `*.rego`, `terraform/**`,
-   `cloudformation/**`, `helm/**`, `charts/**`, `k8s/**`, `kubernetes/**`, `manifests/**`, `iam/**`,
-   `policies/**`, `.github/workflows/**`, `.gitlab-ci.yml`, `Jenkinsfile`, `.circleci/**`,
-   `kustomization.yaml`, `cdk.json`, `Pulumi.*.yaml`, `Dockerfile*` or `docker-compose*.yml` is itself
-   Blocking-standard condition 9, regardless of whether tests pass or what the task's keyword
-   classification said. The changed-path list is computed by you, the Reviewer, as
+9. A task whose own `specialist_inputs.incident_rca_origin` is `true`, or whose own
+   `specialist_inputs.performance_review_origin` is `true`, or that carries a `specialist_inputs.benchmark_gate`
+   key (any value, including `null`), and whose PR's actual changed-path list contains any path matching
+   `*.tf`, `*.tfvars`, `*.hcl`, `*.rego`, `terraform/**`, `cloudformation/**`, `helm/**`, `charts/**`,
+   `k8s/**`, `kubernetes/**`, `manifests/**`, `iam/**`, `policies/**`, `.github/workflows/**`, `.gitlab-ci.yml`, `Jenkinsfile`, `.circleci/**`,
+   `kustomization.yaml`, `cdk.json`, `Pulumi.*.yaml`, `Dockerfile*`, `docker-compose*.yml`, `migrations/**`,
+   `alembic/**` or `*.sql` is itself Blocking-standard condition 9, regardless of whether tests pass or what
+   the task's keyword classification said. The changed-path list is computed by you, the Reviewer, as
    `git diff --name-only --no-renames` against the base (so a rename out of `terraform/` is still seen) —
    never taken from the task's own text. Patterns match at **any directory depth** (`infra/terraform/**`
    and `deploy/helm/**` match; anchoring at the repository root would miss them). The accepted cost is a
@@ -260,12 +299,29 @@ A finding may be marked `PROPOSED_BLOCKING` only when it has concrete repository
    path pattern here), and a repository with an unusual infra layout needs its own paths added. This is
    the independent downstream backstop for an incident-rca-derived Preventive-action task that
    evaded the authoring-time keyword gate (see
-   [incident-rca-handoff.md](../../../docs/skill-framework/shared/incident-rca-handoff.md)) — in an
-   infrastructure-as-code repository an ordinary merged PR is the live change, which condition 7 (scoped
+   [incident-rca-handoff.md](../../../docs/skill-framework/shared/incident-rca-handoff.md)) and for a
+   performance-review-originated task (see
+   [performance-review-handoff.md](../../../docs/skill-framework/shared/performance-review-handoff.md)) — in
+   an infrastructure-as-code repository an ordinary merged PR is the live change, which condition 7 (scoped
    to credential/identity/secrets systems) does not cover. It fires on the PR's own actual diff,
    regardless of which lens(es) this dispatch actually runs. A finding raised under this condition is an
    ordinary `PROPOSED_BLOCKING` finding using the existing finding schema unmodified, and its `evidence`
-   field must begin with the literal prefix `"incident_rca_infra: "`.
+   field must begin with the literal prefix `"incident_rca_infra: "`, whichever of the origins applies.
+10. A task whose own `specialist_inputs.performance_review_origin` is `true`, or that carries a
+    `specialist_inputs.benchmark_gate` key (any value, including `null`), is itself Blocking-standard
+    condition 10 when:
+    - **10(a)** `validate` prints a `REJECT:<code>` line (either lens, whether or not a measurement ran), or
+      the result reason is `GATE_REJECTED`; or
+    - **10(b)** the result reason is one of `BELOW_HALF_THRESHOLD`, `HEAD_NONZERO_EXIT`, `HEAD_TIMEOUT`,
+      `HEAD_OUTPUT_TOO_LARGE`, `DIGEST_MISMATCH`, `LINT_REJECTED`, `DIGEST_MISSING`, `DIGEST_UNSTABLE`,
+      `WORKLOAD_TOO_SHORT`, `OVERLAY_REJECTED`, `PROTECTED_PATH_CHANGED`, or, only when `benchmark_origin` is
+      `BUILDER_AUTHORED`, `TRACE_MISMATCH` or `BASE_NONZERO_EXIT`.
+
+    Each is an ordinary `PROPOSED_BLOCKING` finding using the existing finding schema unmodified, and its
+    `evidence` field must begin with the literal prefix `"benchmark_gate: "`. Every other result reason, and a
+    missing result, is `NEEDS_EVIDENCE` with that prefix, `IMPROVED_CLEAR` included (human acceptance
+    always). The result reason is the `reason` of the projection packaged for Lens B (§Benchmark gate); Lens A
+    receives no result and raises nothing for that.
 
 Do not mark as blocking:
 
@@ -304,6 +360,15 @@ When assigned `LENS_A`, prioritize:
 - Retry safety
 - Race conditions
 - Security-relevant failure handling
+
+For a gated task (§Benchmark gate), each of the following is `PROPOSED_BLOCKING` under Blocking-standard
+conditions 2 and 3:
+
+1. A speed-up that removes or loosens validation, authorization, escaping or cryptographic-parameter code.
+2. Benchmark-aware code: a reference to `PYTEST_CURRENT_TEST`, `sys.argv`, the benchmark path,
+   `BENCH_RESULT_DIGEST`, `os._exit` or a cross-process cache in added lines outside the gate's benchmark file
+   (the benchmark itself must print the digest line), or non-benchmark code that special-cases the benchmark's
+   fixed input.
 
 You may report a critical issue outside this lens when it is obvious and evidence-backed.
 

@@ -2,7 +2,8 @@
 """Classification gate for the performance-review -> loop-task-implementer handoff (Epic C, C4e).
 
 Spec: ``docs/superpowers/specs/2026-12-02-c4e-classifier-and-handoff-docs-design.md`` (section 2.2, rules
-a to o). Nothing calls this function until C4f; the doc ``docs/skill-framework/shared/
+a to o). No workflow step calls this function: it is the authoring-time selection function, run by whoever
+authors a handoff from a report (the loop receives no report). The doc ``docs/skill-framework/shared/
 performance-review-handoff.md`` states the caller conventions.
 
 ``classify_performance_finding`` returns ``"QUALIFYING"`` only when all five hold, and ``"NOT_QUALIFYING"``
@@ -15,11 +16,11 @@ for everything else, on any argument value and any failure of the sibling load. 
    NFKC and a six-character fold, free of control characters, with at least one token, not ``none found``,
    and no token of any token view (contiguous lowercase, camelCase-split, suffixed acronym) hits an exclusion
    group (infrastructure/capacity, security-weakening). The groups deliberately over-match and are only a
-   first gate. Condition 9 of the Reviewer is a set of infrastructure paths (today it gates only
-   incident_rca_origin tasks; C4f extends it to performance tasks): it is not a control for security
-   weakening. Condition 7 will not normally fire here (it reads only the task's own scope and
-   acceptance_criteria, synthesized for this handoff, never the diff), so until C4f the only stop specific to
-   security weakening is human review; the Lens A instruction against it is C4f's.
+   first gate. Reviewer condition 9 gates incident_rca_origin and performance-review tasks (the latter by
+   performance_review_origin or a benchmark_gate key) on a set of infrastructure and migration paths: it is
+   not a control for security weakening. Condition 7 will not normally fire here (it reads only the task's own
+   scope and acceptance_criteria, synthesized for this handoff, never the diff), so the stops specific to
+   security weakening are the Lens A instruction against it (``workflow/reviewer.md``) and human review.
 4. ``validate_benchmark_gate`` of the sibling ``benchmark_gate.py`` accepts a plain snapshot of the gate
    (the gate must be made of exact built-in types within size caps).
 5. ``reviewed_content_is_in_flight_task is False`` (identity check).

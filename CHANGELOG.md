@@ -2007,6 +2007,26 @@ single-pass review-and-fix had already landed.
 
 ## loop-task-implementer
 
+### The benchmark gate is wired into the workflow for performance-review-originated tasks (2026-12-04)
+
+- A task whose `specialist_inputs.performance_review_origin` is `true`, or that carries a `benchmark_gate` key, is
+  gated. The Orchestrator latches it, provisions both exports and venvs, runs `compare` itself
+  (`workflow/orchestrator.md` §6a) and reads the outcome through the new `read-result` subcommand of
+  `benchmark_gate.py`; Lens B judges that projection. The Builder authors or reuses one benchmark and runs
+  advisory `lint` and `run-once` checks.
+- Reviewer Blocking standard gains condition 10 and two Lens A instructions for gated tasks. Condition 9 covers
+  performance tasks and adds `migrations/**`, `alembic/**` and `*.sql`; the wider path set also applies to
+  incident-RCA-originated tasks.
+- A gated task completes only with an `IMPROVED` gate result for the current head and merge-base plus a recorded
+  human acceptance; it is never merged autonomously, and it needs `max_task_elapsed_minutes` of at least 770 or
+  `unlimited`.
+- A finding of `compare`'s post-run check keeps the trace signals of the ending it replaces.
+- The `performance-review → loop-task-implementer` escalation rows and routing line are added, and the handoff
+  docs describe the wired state.
+- No `workflow_version`, state schema or validator change: gating is instruction text. The change's install and
+  head code run as the Orchestrator's user, and the provisioning procedure has not been run end to end (see
+  `docs/skill-framework/shared/performance-review-handoff.md`, "Disclosed residuals").
+
 ### Batch 5.2C — lifecycle freshness hardening (2026-08-20)
 
 - Bumped `skill_version: 1.0 → 1.1`. Bound Lens A/Lens B approvals and completion readiness to the

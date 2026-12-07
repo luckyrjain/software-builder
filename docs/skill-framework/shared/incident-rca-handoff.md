@@ -189,9 +189,9 @@ Reviewer as `git diff --name-only --no-renames` against the base, never from tas
 matching `*.tf`, `*.tfvars`, `*.hcl`, `*.rego`, `terraform/**`, `cloudformation/**`, `helm/**`, `charts/**`,
 `k8s/**`, `kubernetes/**`, `manifests/**`, `iam/**`, `policies/**`, `.github/workflows/**`, `.gitlab-ci.yml`,
 `Jenkinsfile`, `.circleci/**`, `kustomization.yaml`, `cdk.json`, `Pulumi.*.yaml`, `Dockerfile*` or
-`docker-compose*.yml` (and, once the extension described under "Origin set and path set after C4" below is in
-force, the three additions named there) is itself Blocking-standard condition 9, regardless of passing tests or
-keyword classification, and regardless of which lens(es) the dispatch runs.
+`docker-compose*.yml` (and the three additions named under "Origin set and path set after C4" below) is itself
+Blocking-standard condition 9, regardless of passing tests or keyword classification, and regardless of which
+lens(es) the dispatch runs.
 
 - Patterns match at **any directory depth** (`infra/terraform/**`, `deploy/helm/**`). **False-block cost:**
   fixtures (`tests/fixtures/manifests/`) and application code in a directory merely named `iam/` or
@@ -210,10 +210,10 @@ keyword classification, and regardless of which lens(es) the dispatch runs.
 [performance-review-handoff.md](performance-review-handoff.md)) extends condition 9: it also applies to a task
 whose `specialist_inputs.performance_review_origin` is `true` or that carries a
 `specialist_inputs.benchmark_gate` key (any value, including `null`), and its path set gains `migrations/**`,
-`alembic/**` and `*.sql`. The extension lands with the Reviewer wiring (C4f); `reviewer.md` is the authority for
-the set in force. **Once C4f lands**, the three new path patterns also apply to `incident_rca_origin` tasks (a
-behaviour change for C3 tasks, because the path set is shared), and the unchanged evidence prefix
-`incident_rca_infra: ` then misleads for two of the three origins.
+`alembic/**` and `*.sql`. `reviewer.md` condition 9 carries the extension and is the authority for the set in
+force. The three new path patterns also apply to `incident_rca_origin` tasks (a behaviour change for C3 tasks,
+because the path set is shared), and the unchanged evidence prefix `incident_rca_infra: ` misleads for two of
+the three origins.
 
 ## Disclosed residuals
 
