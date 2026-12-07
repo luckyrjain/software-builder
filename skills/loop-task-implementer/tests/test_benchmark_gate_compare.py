@@ -166,7 +166,7 @@ def test_the_provisioning_contract_and_the_c4e_write_back_list_name_the_two_pins
 RETRY_COMMON = ("attempt=2", "60 s", "fresh exports", "same exports", "attempt unchanged",
                 "spent by an attempt=2 measurement or by any host_busy_end result, whatever its attempt", "after either there is no further re-measure")
 RETRY_FULL = (*RETRY_COMMON, "at most 3 retries per dispatch", "one allowed re-measure per task", "spent by an attempt=2 measurement or by any host_busy_end result, whatever its attempt",
-              "after either there is no further re-measure", "if such a dispatch itself ends host_busy_end, it spends the allowance", "enforced by c4e",
+              "after either there is no further re-measure", "if such a dispatch itself ends host_busy_end, it spends the allowance",
               "count of compare results")
 
 
@@ -183,7 +183,9 @@ def test_the_retry_budget_and_the_attempt_semantics_are_stated_in_spec_2_3_the_m
     section_2_3 = spec[re.search(r"^###\s+2\.3\s", spec, re.M).start():re.search(r"^###\s+2\.4\s", spec, re.M).start()]
     deviations = spec[re.search(r"^##\s+9\.\s+Deviations", spec, re.M).start():]
     module = _docstrings(width)[0]
-    for where, text, keywords in (("spec 2.3", section_2_3, RETRY_FULL), ("module docstring", module, RETRY_FULL), ("spec 9", deviations, RETRY_COMMON)):
+    # the d3 spec is not rewritten for the wired state: it names C4e as the enforcer, the module docstring C4f
+    for where, text, keywords in (("spec 2.3", section_2_3, (*RETRY_FULL, "enforced by c4e")),
+                                  ("module docstring", module, (*RETRY_FULL, "enforced by c4f")), ("spec 9", deviations, RETRY_COMMON)):
         flat = _normal(text)
         for keyword in keywords:
             assert keyword in flat, f"{keyword!r} is missing from {where}"
@@ -3805,7 +3807,49 @@ def test_precedence_1_step12_beats_an_at_once_trace_result_and_its_detail_wins(b
     c = bcase
     result = _go(c, trace=TRACE_AT_ONCE[name], hook=_s12_edit, hook_on="trace")
     _ran(result, "ISOLATION_REJECTED", "EXPORT_CHANGED")  # also over the T3 spawn's NOT_PROVISIONED
-    assert result["kind"] is None and result["trace_fault"] is None
+    assert result["kind"] is None and (result["trace_mismatch_seen"], result["trace_fault"]) == \
+        {"T2": (False, None), "T3": (False, None), "T4": (False, "head"), "T6": (True, "head")}[name]  # the replaced ending's trace signals stay
+
+
+def _finding_won(result):
+    """The post-run finding's own result, reason, detail, stage (and kind): what the replaced ending carried does not change them."""
+    _ran(result, "ISOLATION_REJECTED", "EXPORT_CHANGED")
+    assert (result["result"], result["reason"], result["detail"], result["stage"], result["kind"]) == \
+        ("REJECTED", "ISOLATION_REJECTED", "EXPORT_CHANGED", "ran", None)
+
+
+def _t6(kind, side, trace=None):
+    return _err("TRACE_MISMATCH", kind, side, "trace", trace=trace)
+
+
+# name: (`_go` arguments, where the export is edited, expected trace_mismatch_seen, expected trace_fault)
+REPLACED_SIGNALS = {
+    "T4-head-failure": (dict(trace=TRACE_AT_ONCE["T4"]), "trace", False, "head"),
+    "pending-success": (dict(trace=PENDING), "measure", True, None),
+    "pending-measure-rejection": (dict(trace=PENDING, measure=_err("HEAD_NONZERO_EXIT", "nonzero", "head", "timed")), "measure", True, None),
+    "pending-measure-inconclusive": (dict(trace=PENDING, measure=_err("BASE_TIMEOUT", "timeout", "base", "timed")), "measure", True, None),
+    "T6-no_result-null-trace": (dict(trace=_t6("no_result", "head")), "trace", True, "head"),
+    "T6-plugin_failed-null-trace": (dict(trace=_t6("plugin_failed", "base")), "trace", True, "base"),
+    "T6-with-a-trace": (dict(trace=_t6("unavailable_one_side", "head", _seen("unavailable", "no_monitoring", "lines", 3))), "trace", True, None),
+}
+
+
+@posix_only
+@pytest.mark.parametrize("name", sorted(REPLACED_SIGNALS))
+def test_step12_keeps_the_trace_signals_of_the_ending_it_replaces(bcase, name):
+    kwargs, where, seen, fault = REPLACED_SIGNALS[name]
+    result = _go(bcase, hook=_s12_edit, hook_on=where, **kwargs)
+    _finding_won(result)
+    assert result["trace_mismatch_seen"] is seen and result["trace_fault"] == fault
+
+
+@posix_only
+def test_step12_keeps_a_pending_trace_mismatch_when_it_replaces_a_guard_ending(bcase, monkeypatch):
+    _guard_objecting_from_call(monkeypatch, 2)  # call 2 is the pre-measure guard
+    result = _go(bcase, trace=PENDING, hook=_s12_edit_file_only, hook_on="trace")
+    _finding_won(result)
+    assert bcase.calls[1] == []  # the guard ended it before the measurement
+    assert result["trace_mismatch_seen"] is True and result["trace_fault"] is None
 
 
 @posix_only
@@ -5299,7 +5343,7 @@ def test_every_parser_of_the_cli_has_abbreviations_off(monkeypatch):
     monkeypatch.setattr(bg.argparse.ArgumentParser, "parse_args", lambda self, argv=None, namespace=None: (captured.append(self), real(self, argv, namespace))[1])
     bg.main(["fixed-parent"])
     parsers = list(_every_parser(captured[0]))
-    assert len(parsers) == 10 and not any(parser.allow_abbrev for parser in parsers)  # the main parser and the nine subparsers
+    assert len(parsers) == 11 and not any(parser.allow_abbrev for parser in parsers)  # the main parser and the ten subparsers
 
 
 def test_the_harness_sha256_command_prints_the_digest_the_result_carries(capsys):
