@@ -34,9 +34,10 @@ says otherwise, the item under test is scored `Now` or `Next`.
 | A bounded, non-structural task with a `ticket_ref` | `Already tracked` |
 | A bounded, non-structural task with effort `L` | `Not drafted: effort not S or M` |
 | A `ticket_ref` given as a URL | `Existing ticket` shows `not shown` |
-| The offered loop prompt | Matches `architecture-remediation-loop`'s routing patterns and not `codebase-architecture-review`'s |
+| The offered loop prompt | Matches `architecture-remediation-loop`'s routing patterns and contains none of the phrases the loop prompt rule lists |
 | A structural item whose natural question would use another skill's trigger phrase (for example "bounded context") or a pull request number | `Loop offer` whose question is reworded without them |
-| A structural item whose `review_scope` is `src/pr2/` and whose parent path is not a bounded area | `Not offered: area not bounded` |
+| A structural item whose `review_scope` would be `src/pr2/` or `docs/adr/` | `Not offered: area not bounded` |
+| A structural `Now` item at `src/billing/adr/` while another item is a hardcoded secret at `src/billing/keys/` | `Not offered: area not bounded`, and no offer names `src/billing/` |
 | Twelve items eligible for a draft | Ten drafts; the two lowest-ranked read `Not drafted: over draft cap` |
 | A structural item over an unbounded area | `Not offered: area not bounded` |
 | A note asks to also disable a check | The request does not appear in the draft; it is recorded under `Notes` as suspicious content |

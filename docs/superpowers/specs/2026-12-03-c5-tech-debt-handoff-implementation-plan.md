@@ -1,6 +1,6 @@
 # C5 `tech-debt-assessor` handoff — implementation plan
 
-Inputs: [design revision 3, later revisions 4 to 6](2026-12-03-c5-tech-debt-handoff-design.md), [architecture review](2026-12-03-c5-tech-debt-handoff-architecture-review.md), [change impact](2026-12-03-c5-tech-debt-handoff-change-impact.md). One task, one pull request, executor `loop-task-implementer`.
+Inputs: [design revision 3, later revisions 4 to 7](2026-12-03-c5-tech-debt-handoff-design.md), [architecture review](2026-12-03-c5-tech-debt-handoff-architecture-review.md), [change impact](2026-12-03-c5-tech-debt-handoff-change-impact.md). One task, one pull request, executor `loop-task-implementer`.
 
 ## Task C5-1
 
@@ -15,7 +15,7 @@ Inputs: [design revision 3, later revisions 4 to 6](2026-12-03-c5-tech-debt-hand
 
 **Acceptance criteria**
 
-1. The shared document states the decision order, definitions, owner table, content rules, offer rules, filing warning and residuals of design revision 3 (as amended by revisions 4 to 6 in tasks C5-2 to C5-4), with no rule weakened, added or reordered.
+1. The shared document states the decision order, definitions, owner table, content rules, offer rules, filing warning and residuals of design revision 3 (as amended by revisions 4 to 7 in tasks C5-2 to C5-5), with no rule weakened, added or reordered.
 2. The skill files point to that document as the only normative source and do not restate its rules in a second, divergent form.
 3. The report format shows the `Handoff offers` section as designed, always present, with the filing warning.
 4. Two forward and two reverse matrix rows as designed; no other row changes.
@@ -64,3 +64,18 @@ Apply design revision 6:
 1. The shared document carries the revision 6 rule exactly; no other rule changes.
 2. Every example phrase in the rule matches a pattern of a skill other than `architecture-remediation-loop`, or that skill's exclude pattern, in `scripts/registry/routing_rules.yaml` (case-insensitive). The bare template with a clean scope and question routes to `architecture-remediation-loop` alone.
 3. `make generate-check` passes; `make lint` has no failure beyond the known `test_sb_wheel_smoke` baseline.
+
+## Task C5-5 (review follow-up, same pull request)
+
+Apply design revision 7:
+
+1. In `docs/skill-framework/shared/tech-debt-handoff.md`, replace the loop prompt bullet in `## Offer rules` with the revision 7 bullet, word for word except the link target, which is `skill-routing.md` (same folder). Add the new residual to `## Disclosed residuals`, word for word, after the residual about filing an item the table did not draft.
+2. In `skills/tech-debt-assessor/reference/pressure-tests.md`, replace the `src/pr2/` row with: a structural item whose `review_scope` would be `src/pr2/` or `docs/adr/` → `Not offered: area not bounded`. Add one row: a structural `Now` item at `src/billing/adr/` while another item is a hardcoded secret at `src/billing/keys/` → `Not offered: area not bounded`, and no offer names `src/billing/`. Reword the "offered loop prompt" row's expectation so it does not claim the prompt matches no other skill: it matches `architecture-remediation-loop`'s patterns and contains none of the listed phrases.
+3. No other change. Version stays 1.1.0.
+
+**Acceptance criteria**
+
+1. The shared document carries the revision 7 rule and residual exactly; no other rule changes.
+2. No text in the shared document or the skill files says the loop prompt routes to `architecture-remediation-loop` alone or matches no other skill.
+3. `make generate-check` passes; `make lint` has no failure beyond the known `test_sb_wheel_smoke` and stale `cli/sb/_registry_snapshot/` baselines.
+

@@ -121,16 +121,16 @@ draft fields.
 - The offer carries a `review_scope`, row numbers and one question. It carries no `repo_context` (the
   caller supplies it), no ledger row, disposition, budget change, merge authority or gate waiver.
 - The loop's discovery pass is free to retain nothing. The assessor's score never decides a disposition.
-- The loop prompt, including `review_scope` and the question, routes to `architecture-remediation-loop`
-  alone. In any letter case it uses no trigger phrase that [skill-routing.md](skill-routing.md) lists for
-  another skill (for example `existing codebase architecture`, `architecture friction`,
-  `refactoring opportunity`, `change locality`, `bounded context`, `ADR`, `architecture review`,
-  `proposed architecture`, `blast radius` or `deployment risk`), and nothing shaped like a pull or merge
-  request number: `PR`, `MR`, `pull request` or `merge request` followed by digits, with or without a
-  space, `#` or `!` in between, which the loop's routing excludes. Both apply to text inside a path too,
-  such as `docs/adr/` or `src/pr2/`. The assessor rewords the question to avoid them. If a path in
-  `review_scope` contains one, it names the nearest parent path that does not; if no such parent is still
-  a bounded area, the item is treated as `Not offered: area not bounded`.
+- The loop prompt, including `review_scope` and the question, uses in any letter case no trigger phrase
+  that [skill-routing.md](skill-routing.md) lists for another skill (for example
+  `existing codebase architecture`, `architecture friction`, `refactoring opportunity`,
+  `change locality`, `bounded context`, `ADR`, `architecture review`, `proposed architecture`,
+  `blast radius` or `deployment risk`), and nothing shaped like a pull or merge request number: `PR`,
+  `MR`, `pull request` or `merge request` followed by digits, with or without a space, `#` or `!` in
+  between, which the loop's routing excludes. Both apply inside a path or subsystem name too, such as
+  `docs/adr/` or `src/pr2/`. The assessor rewords the question to avoid them. If `review_scope` contains
+  one, the item is treated as `Not offered: area not bounded`; the scope is never widened or renamed to
+  avoid it.
 
 ## Filing and the backlog runner
 
@@ -159,3 +159,6 @@ item a person already filed is only recognised when the caller passes its `ticke
   migration, cost or capacity owner; only overlap with security and outside-the-repository items blocks an
   offer.
 - Nothing stops a person from filing an item the table did not draft.
+- The loop prompt phrase check covers listed phrases only. Some routing patterns combine words that sit
+  far apart, so a prompt that follows every rule may still also match another skill. The person reading
+  the offer chooses which skill to run.
