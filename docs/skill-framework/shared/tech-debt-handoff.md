@@ -121,6 +121,12 @@ draft fields.
 - The offer carries a `review_scope`, row numbers and one question. It carries no `repo_context` (the
   caller supplies it), no ledger row, disposition, budget change, merge authority or gate waiver.
 - The loop's discovery pass is free to retain nothing. The assessor's score never decides a disposition.
+- The loop prompt, including `review_scope` and the question, contains none of these, in any letter case:
+  `existing codebase architecture`, `architecture friction`, `refactoring opportunity`,
+  `refactoring opportunities` or `change locality` (they route to `codebase-architecture-review`), or a
+  pull or merge request number such as `PR #12`, `MR !3`, `pull request 12` or `merge request 12` (the
+  loop's routing excludes a prompt that has one). The assessor rewords the question to avoid them; if
+  `review_scope` would contain one, it names the area by its paths instead.
 
 ## Filing and the backlog runner
 

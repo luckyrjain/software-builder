@@ -1,6 +1,6 @@
 # C5 `tech-debt-assessor` handoff — system design
 
-Revision 4. Source: [architecture review](2026-12-03-c5-tech-debt-handoff-architecture-review.md) (Approved with conditions, 8 conditions). Base: `origin/main` at `4b9ef0c5`.
+Revision 5. Source: [architecture review](2026-12-03-c5-tech-debt-handoff-architecture-review.md) (Approved with conditions, 8 conditions). Base: `origin/main` at `4b9ef0c5`.
 
 Assumption carried from the review: **drafts only**. No agent files a ticket, even after approval.
 
@@ -114,6 +114,7 @@ These apply to **every string in `Handoff offers`**: table cells, `review_scope`
 - One offer per distinct bounded area; items sharing an area share the offer.
 - The offer carries a `review_scope`, row numbers and one question. It carries no `repo_context` (the caller supplies it), no ledger row, disposition, budget change, merge authority or gate waiver.
 - The loop's discovery pass is free to retain nothing. The assessor's score never decides a disposition.
+- The loop prompt, including `review_scope` and the question, contains none of these, in any letter case: `existing codebase architecture`, `architecture friction`, `refactoring opportunity`, `refactoring opportunities` or `change locality` (they route to `codebase-architecture-review`), or a pull or merge request number such as `PR #12`, `MR !3`, `pull request 12` or `merge request 12` (the loop's routing excludes a prompt that has one). The assessor rewords the question to avoid them; if `review_scope` would contain one, it names the area by its paths instead.
 
 ## Filing and the backlog runner
 
@@ -165,4 +166,5 @@ One pull request, documentation only. Rollback is a revert. C4f is in flight els
 
 ## Revision history
 
+- Revision 5 (after the code review of PR #397, item 1): a new offer rule keeps the loop prompt free of the phrases that route to `codebase-architecture-review` and of pull or merge request numbers, which the loop's own routing excludes. Before, a question written with those words would also have matched another skill, or none.
 - Revision 4 (after the code review of PR #397): the loop offer prompt now names the remediation loop, because "architecture friction" matched `codebase-architecture-review`'s routing pattern; `Existing ticket` shows only short ticket keys; both backlog-runner matrix rows link the handoff document.

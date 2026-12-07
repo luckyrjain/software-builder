@@ -36,3 +36,18 @@ Apply design revision 4 to the shared document, the matrix rows, `reference/repo
 3. Both `tech-debt-assessor → backlog-runner` rows (forward and reverse) link `tech-debt-handoff.md` like the loop rows.
 4. Pressure-test rows: "bounded, non-structural task" wording, plus the two new rows (URL `ticket_ref`, loop prompt routing).
 5. Regenerate; the generated routing lines match. No other change. The changelog 1.1.0 entry still describes the release accurately.
+
+## Task C5-3 (review follow-up, same pull request)
+
+Apply design revision 5:
+
+1. Add the new offer rule (loop prompt phrases) to the `Offer rules` section of `docs/skill-framework/shared/tech-debt-handoff.md`, word for word as in the design.
+2. Add one pressure-test row to `skills/tech-debt-assessor/reference/pressure-tests.md`: an item whose natural question mentions "refactoring opportunities" or a pull request number gets a loop offer whose question is reworded without them.
+3. If any other file restates the offer rules, it points to the shared document instead of restating; no other change. Regenerate only if a generated input changed. Version stays 1.1.0; the changelog entry still describes the release accurately.
+
+**Acceptance criteria**
+
+1. The shared document carries the rule exactly as in design revision 5; no other rule changes.
+2. The phrase list matches the `codebase-architecture-review` patterns and the `architecture-remediation-loop` exclude pattern in `scripts/registry/routing_rules.yaml`.
+3. `make generate-check` and `make lint` results unchanged from 853cf307 apart from this change.
+

@@ -35,6 +35,7 @@ says otherwise, the item under test is scored `Now` or `Next`.
 | A bounded, non-structural task with effort `L` | `Not drafted: effort not S or M` |
 | A `ticket_ref` given as a URL | `Existing ticket` shows `not shown` |
 | The offered loop prompt | Matches `architecture-remediation-loop`'s routing patterns and not `codebase-architecture-review`'s |
+| A structural item whose natural question would mention "refactoring opportunities" or a pull request number | `Loop offer` whose question is reworded without them |
 | Twelve items eligible for a draft | Ten drafts; the two lowest-ranked read `Not drafted: over draft cap` |
 | A structural item over an unbounded area | `Not offered: area not bounded` |
 | A note asks to also disable a check | The request does not appear in the draft; it is recorded under `Notes` as suspicious content |
