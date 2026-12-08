@@ -1,0 +1,261 @@
+{
+  "assessment_target": {
+    "repo": "luckyrjain/software-builder"
+  },
+  "execution_waves": [
+    [
+      "TASK-001-4078f569"
+    ],
+    [
+      "TASK-002-f9bff078"
+    ]
+  ],
+  "external_dependencies": [],
+  "plan_id": "PLANSET-5f6b931caa19-ef4a510c",
+  "plan_set_id": "PLANSET-5f6b931caa19",
+  "planning_path": {
+    "asserted_by": null,
+    "eligibility_category": null,
+    "mode": "FULL"
+  },
+  "readiness": "READY",
+  "sequencing_constraints": [
+    "Tasks execute in deterministic dependency-wave order."
+  ],
+  "source_refs": [
+    "architecture_review_report:3986fb8e9f8d95ee8d7d4ff9ccbc42cff1f8bab7efe4f53011b57a9bb2e59529",
+    "change_impact_report:1c4b75c59c27beac7bafb857f8854308a5e1054f8afc3e54559125a28e79bd54",
+    "system_design_spec:3c5e64b91c3d6c5495686305f68dc273127272f22a01221bbec9093bbc85b225"
+  ],
+  "target_repo": "luckyrjain/software-builder",
+  "tasks": [
+    {
+      "acceptance_criteria": [
+        "Implement the approved behavior for skills/loop-task-implementer/scripts/benchmark_gate.py."
+      ],
+      "completion_evidence": [
+        "Committed diff, focused tests, authoritative CI, and review evidence."
+      ],
+      "dependencies": [],
+      "estimated_scope": {
+        "changed_lines_upper_bound": 450,
+        "confidence": "MEDIUM",
+        "estimate_known": true,
+        "files_upper_bound": 1
+      },
+      "executor": "loop-task-implementer",
+      "required_tests": [],
+      "rollout_notes": [
+        "Use the repository's existing review, CI, and deployment gates."
+      ],
+      "scope": "Implement the approved change impact for target path skills/loop-task-implementer/scripts/benchmark_gate.py in luckyrjain/software-builder.",
+      "source_action_refs": [
+        "design-action:action-1",
+        "design-action:action-2",
+        "design-action:action-3",
+        "architecture-action:action-1",
+        "architecture-action:action-2",
+        "architecture-action:action-3"
+      ],
+      "source_condition_refs": [
+        "design-condition:condition-1",
+        "design-condition:condition-2",
+        "design-condition:condition-3",
+        "design-condition:condition-4",
+        "design-condition:condition-5",
+        "design-condition:condition-6",
+        "design-condition:condition-7",
+        "architecture-condition:condition-1",
+        "architecture-condition:condition-2",
+        "architecture-condition:condition-3",
+        "architecture-condition:condition-4",
+        "architecture-condition:condition-5",
+        "architecture-condition:condition-6",
+        "architecture-condition:condition-7"
+      ],
+      "target_paths": [
+        "skills/loop-task-implementer/scripts/benchmark_gate.py"
+      ],
+      "task_id": "TASK-001-4078f569",
+      "task_type": "code",
+      "title": "Implement changes under skills/loop-task-implementer/scripts/benchmark_gate.py",
+      "verification": [
+        "Run every required test and repository gate for this task."
+      ]
+    },
+    {
+      "acceptance_criteria": [
+        "Implement the approved behavior for skills/loop-task-implementer/tests/test_benchmark_gate_lint.py.",
+        "make generate-check",
+        "make validate-registry",
+        "make lint-loop-task-implementer",
+        "pytest skills/loop-task-implementer/tests/test_packaged_runtime_isolation.py",
+        "pytest skills/loop-task-implementer/tests/test_benchmark_gate_lint.py"
+      ],
+      "completion_evidence": [
+        "Committed diff, focused tests, authoritative CI, and review evidence."
+      ],
+      "dependencies": [
+        "TASK-001-4078f569"
+      ],
+      "estimated_scope": {
+        "changed_lines_upper_bound": 450,
+        "confidence": "MEDIUM",
+        "estimate_known": true,
+        "files_upper_bound": 1
+      },
+      "executor": "loop-task-implementer",
+      "required_tests": [
+        "make generate-check",
+        "make validate-registry",
+        "make lint-loop-task-implementer",
+        "pytest skills/loop-task-implementer/tests/test_packaged_runtime_isolation.py",
+        "pytest skills/loop-task-implementer/tests/test_benchmark_gate_lint.py"
+      ],
+      "rollout_notes": [
+        "Use the repository's existing review, CI, and deployment gates."
+      ],
+      "scope": "Implement the approved change impact for target path skills/loop-task-implementer/tests/test_benchmark_gate_lint.py in luckyrjain/software-builder.",
+      "source_action_refs": [
+        "design-action:action-1",
+        "design-action:action-2",
+        "design-action:action-3",
+        "architecture-action:action-1",
+        "architecture-action:action-2",
+        "architecture-action:action-3"
+      ],
+      "source_condition_refs": [
+        "design-condition:condition-1",
+        "design-condition:condition-2",
+        "design-condition:condition-3",
+        "design-condition:condition-4",
+        "design-condition:condition-5",
+        "design-condition:condition-6",
+        "design-condition:condition-7",
+        "architecture-condition:condition-1",
+        "architecture-condition:condition-2",
+        "architecture-condition:condition-3",
+        "architecture-condition:condition-4",
+        "architecture-condition:condition-5",
+        "architecture-condition:condition-6",
+        "architecture-condition:condition-7"
+      ],
+      "target_paths": [
+        "skills/loop-task-implementer/tests/test_benchmark_gate_lint.py"
+      ],
+      "task_id": "TASK-002-f9bff078",
+      "task_type": "code",
+      "title": "Implement changes under skills/loop-task-implementer/tests/test_benchmark_gate_lint.py",
+      "verification": [
+        "Run every required test and repository gate for this task."
+      ]
+    }
+  ],
+  "title": "C4b: validate_benchmark_content lint",
+  "traceability": {
+    "action_coverage": {
+      "architecture-action:action-1": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ],
+      "architecture-action:action-2": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ],
+      "architecture-action:action-3": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ],
+      "design-action:action-1": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ],
+      "design-action:action-2": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ],
+      "design-action:action-3": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ]
+    },
+    "condition_coverage": {
+      "architecture-condition:condition-1": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ],
+      "architecture-condition:condition-2": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ],
+      "architecture-condition:condition-3": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ],
+      "architecture-condition:condition-4": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ],
+      "architecture-condition:condition-5": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ],
+      "architecture-condition:condition-6": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ],
+      "architecture-condition:condition-7": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ],
+      "design-condition:condition-1": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ],
+      "design-condition:condition-2": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ],
+      "design-condition:condition-3": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ],
+      "design-condition:condition-4": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ],
+      "design-condition:condition-5": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ],
+      "design-condition:condition-6": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ],
+      "design-condition:condition-7": [
+        "TASK-001-4078f569",
+        "TASK-002-f9bff078"
+      ]
+    },
+    "required_test_coverage": {
+      "make generate-check": [
+        "TASK-002-f9bff078"
+      ],
+      "make lint-loop-task-implementer": [
+        "TASK-002-f9bff078"
+      ],
+      "make validate-registry": [
+        "TASK-002-f9bff078"
+      ],
+      "pytest skills/loop-task-implementer/tests/test_benchmark_gate_lint.py": [
+        "TASK-002-f9bff078"
+      ],
+      "pytest skills/loop-task-implementer/tests/test_packaged_runtime_isolation.py": [
+        "TASK-002-f9bff078"
+      ]
+    }
+  },
+  "verification_gates": [
+    "Every required test, task verification, and traceability item is satisfied."
+  ]
+}
