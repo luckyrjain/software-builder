@@ -59,8 +59,8 @@ Twelve analysis skills currently stop at a report. Pattern: wrapper task envelop
 | C1 | `security-review` -> executor (vulnerability fixes, secret-removal PRs; rotation stays human) | M | B3 | Matrix row; envelope template; Reviewer lens includes security; rotation listed as a human-action gate |
 | C2 | `dependency-upgrade-review` -> executor (dependency and framework upgrades) | L | B3 | Stepwise upgrade plan becomes tasks; each PR keeps tests green; rollback note required |
 | C3 | `incident-rca` -> executor (post-incident hardening) without needing an existing task branch | M | B3 | Creates the branch; links the RCA as source; alerting/observability changes go through `observability-review` first |
-| C4 | `performance-review` -> executor with a benchmark gate | M | B3 | Before/after measurement required in the PR evidence |
-| C5 | `tech-debt-assessor` -> `architecture-remediation-loop` or `backlog-runner` handoff | S | B3 | Ranked debt becomes tickets or candidates; no auto-filing without approval |
+| C4 (done, #334–#404) | `performance-review` -> executor with a benchmark gate | M | B3 | Before/after measurement required in the PR evidence |
+| C5 (done, #397) | `tech-debt-assessor` -> `architecture-remediation-loop` or `backlog-runner` handoff | S | B3 | Ranked debt becomes tickets or candidates; no auto-filing without approval |
 | C6 | Handoff rows for `database-review`, `observability-review`, `resilience-review` findings | S | B3 | Matrix rows plus a generic template; lint validates the matrix |
 | C7 | New executor skill: docs, ADR, and changelog upkeep from merged changes | M | A1 | `repository-write` registry entry; opens a PR only; never edits code |
 | C8 | Infra/IaC and Kubernetes manifest change executor | L | C6 | Apply stays human; plan output attached to the PR |
