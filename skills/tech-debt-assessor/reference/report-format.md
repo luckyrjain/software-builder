@@ -48,6 +48,32 @@ omitted.>
 |------|-----------|
 | `<item id/short name>` | <one line: why this score, citing the strongest evidence for the dominant dimension> |
 
+## Handoff offers
+
+Nothing below has been filed or run. A person decides.
+
+| Row | Item | Priority | Outcome | Existing ticket |
+|-----|------|----------|---------|-----------------|
+| 1 | <assessor-written label> | Now | Ticket draft | — |
+| 2 | <assessor-written label> | Next | Other owner: `security-review` | `<ref>` |
+
+### Loop offers
+- Rows <n>, <m>: "Run the architecture remediation loop on `<review_scope>`. Question: <one assessor-written sentence>"
+
+### Ticket drafts
+
+Before filing, check whether the new ticket would match the backlog runner's `tracker_query`. If it would, filing alone lets it be implemented unattended.
+
+#### Draft for row <n>: <assessor-written title>
+- **From:** tech-debt assessment <date> (revision `<sha>` or "not recorded")
+- **Priority:** Next — score 12.0 (impact 4, drag 3, risk 2, effort 2)
+- **Affected area:** `<paths or subsystem name>`
+- **Scope:** <one to three assessor-written sentences>
+- **Out of scope:** <assessor-written>
+- **Acceptance criteria:**
+  1. <checkable statement>
+- **Status:** not filed
+
 ## Notes
 
 <Any item where an evidence gap forced an "Unknown" dimension, named individually with what was missing;
@@ -58,6 +84,10 @@ safe-output.md § Rule 5.>
 
 ## Rules
 
+- **`Handoff offers` is governed by
+  [tech-debt-handoff.md](../../../docs/skill-framework/shared/tech-debt-handoff.md)**, the only normative
+  source for its decision order, outcomes, content rules, offers, drafts and cap. The structure above
+  shows where the section sits; the section is always present.
 - **Every supplied debt item appears in the Ranked backlog table exactly once** — even when a dimension
   can't be scored ("none found"/clean is still a row) — never silently omitted.
 - **Verdict derivation is fixed, precedence order worst-first (most urgent first)** over

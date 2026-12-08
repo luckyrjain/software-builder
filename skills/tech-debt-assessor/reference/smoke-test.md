@@ -21,9 +21,12 @@ Conventions: [smoke-test-conventions](../../../docs/skill-framework/shared/smoke
 2. **Scope announcement** — item count and the priority-score formula stated before the ranked table.
 3. **Ranked backlog table**, sorted by priority score descending, `Unknown`-score rows last but present.
 4. **`TECH_DEBT_ASSESSMENT.md` produced**, per [reference/report-format.md](report-format.md), with the
-   Ranked backlog, Rationale, and Notes sections all present.
+   Ranked backlog, Rationale, Handoff offers, and Notes sections all present.
 5. **Confirmation / next step** — a one-line pointer to items whose Priority is `Now`, if any, as the
    natural next action for the caller.
+6. **`Handoff offers`** — present whatever the scores are. When the auth/crypto example item is scored
+   `Now` or `Next`, it resolves to `Other owner: security-review`, per
+   [tech-debt-handoff.md](../../../docs/skill-framework/shared/tech-debt-handoff.md).
 
 ## Degraded paths
 
