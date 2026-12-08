@@ -1,0 +1,522 @@
+{
+  "assessment_target": {
+    "repo": "luckyrjain/software-builder"
+  },
+  "execution_waves": [
+    [
+      "TASK-001-2e63f550"
+    ],
+    [
+      "TASK-002-c10cab5d"
+    ],
+    [
+      "TASK-003-945c5ca1"
+    ],
+    [
+      "TASK-004-31d3138e"
+    ],
+    [
+      "TASK-005-3990664d"
+    ]
+  ],
+  "external_dependencies": [],
+  "plan_id": "PLANSET-05b43ecc4e37-ef4a510c",
+  "plan_set_id": "PLANSET-05b43ecc4e37",
+  "planning_path": {
+    "asserted_by": null,
+    "eligibility_category": null,
+    "mode": "FULL"
+  },
+  "readiness": "READY",
+  "sequencing_constraints": [
+    "Tasks execute in deterministic dependency-wave order."
+  ],
+  "source_refs": [
+    "architecture_review_report:6db029ac0c4076a356e98f09fa8e28b23a58a8b9cf324d27483ab6d2aece1528",
+    "change_impact_report:88393b0fc52fb9f203a0dbd0adcd61c653d0f6b0b028ae99480aa4ac08b067c8",
+    "system_design_spec:688fc6aee46bdc2f81bc2431827171af24e5e96b364fd85063c831d6efd4ec15"
+  ],
+  "target_repo": "luckyrjain/software-builder",
+  "tasks": [
+    {
+      "acceptance_criteria": [
+        "Implement the approved behavior for docs/skill-framework/shared/cross-skill-escalation.md."
+      ],
+      "completion_evidence": [
+        "Committed diff, focused tests, authoritative CI, and review evidence."
+      ],
+      "dependencies": [],
+      "estimated_scope": {
+        "changed_lines_upper_bound": 200,
+        "confidence": "MEDIUM",
+        "estimate_known": true,
+        "files_upper_bound": 2
+      },
+      "executor": "loop-task-implementer",
+      "required_tests": [],
+      "rollout_notes": [
+        "Use the repository's existing review, CI, and deployment gates."
+      ],
+      "scope": "Implement the approved change impact for target path docs/skill-framework/shared/cross-skill-escalation.md in luckyrjain/software-builder.",
+      "source_action_refs": [
+        "design-action:action-1",
+        "design-action:action-2",
+        "design-action:action-3",
+        "design-action:action-4",
+        "architecture-action:action-1",
+        "architecture-action:action-2",
+        "architecture-action:action-3",
+        "architecture-action:action-4"
+      ],
+      "source_condition_refs": [
+        "design-condition:condition-1",
+        "design-condition:condition-2",
+        "design-condition:condition-3",
+        "design-condition:condition-4",
+        "design-condition:condition-5",
+        "design-condition:condition-6",
+        "design-condition:condition-7",
+        "architecture-condition:condition-1",
+        "architecture-condition:condition-2",
+        "architecture-condition:condition-3",
+        "architecture-condition:condition-4",
+        "architecture-condition:condition-5",
+        "architecture-condition:condition-6",
+        "architecture-condition:condition-7"
+      ],
+      "target_paths": [
+        "docs/skill-framework/shared/cross-skill-escalation.md"
+      ],
+      "task_id": "TASK-001-2e63f550",
+      "task_type": "code",
+      "title": "Implement changes under docs/skill-framework/shared/cross-skill-escalation.md",
+      "verification": [
+        "Run every required test and repository gate for this task."
+      ]
+    },
+    {
+      "acceptance_criteria": [
+        "Implement the approved behavior for docs/skill-framework/shared/incident-rca-handoff.md."
+      ],
+      "completion_evidence": [
+        "Committed diff, focused tests, authoritative CI, and review evidence."
+      ],
+      "dependencies": [
+        "TASK-001-2e63f550"
+      ],
+      "estimated_scope": {
+        "changed_lines_upper_bound": 200,
+        "confidence": "MEDIUM",
+        "estimate_known": true,
+        "files_upper_bound": 1
+      },
+      "executor": "loop-task-implementer",
+      "required_tests": [],
+      "rollout_notes": [
+        "Use the repository's existing review, CI, and deployment gates."
+      ],
+      "scope": "Implement the approved change impact for target path docs/skill-framework/shared/incident-rca-handoff.md in luckyrjain/software-builder.",
+      "source_action_refs": [
+        "design-action:action-1",
+        "design-action:action-2",
+        "design-action:action-3",
+        "design-action:action-4",
+        "architecture-action:action-1",
+        "architecture-action:action-2",
+        "architecture-action:action-3",
+        "architecture-action:action-4"
+      ],
+      "source_condition_refs": [
+        "design-condition:condition-1",
+        "design-condition:condition-2",
+        "design-condition:condition-3",
+        "design-condition:condition-4",
+        "design-condition:condition-5",
+        "design-condition:condition-6",
+        "design-condition:condition-7",
+        "architecture-condition:condition-1",
+        "architecture-condition:condition-2",
+        "architecture-condition:condition-3",
+        "architecture-condition:condition-4",
+        "architecture-condition:condition-5",
+        "architecture-condition:condition-6",
+        "architecture-condition:condition-7"
+      ],
+      "target_paths": [
+        "docs/skill-framework/shared/incident-rca-handoff.md"
+      ],
+      "task_id": "TASK-002-c10cab5d",
+      "task_type": "code",
+      "title": "Implement changes under docs/skill-framework/shared/incident-rca-handoff.md",
+      "verification": [
+        "Run every required test and repository gate for this task."
+      ]
+    },
+    {
+      "acceptance_criteria": [
+        "Implement the approved behavior for docs/skill-framework/shared/performance-review-handoff.md."
+      ],
+      "completion_evidence": [
+        "Committed diff, focused tests, authoritative CI, and review evidence."
+      ],
+      "dependencies": [
+        "TASK-002-c10cab5d"
+      ],
+      "estimated_scope": {
+        "changed_lines_upper_bound": 200,
+        "confidence": "MEDIUM",
+        "estimate_known": true,
+        "files_upper_bound": 1
+      },
+      "executor": "loop-task-implementer",
+      "required_tests": [],
+      "rollout_notes": [
+        "Use the repository's existing review, CI, and deployment gates."
+      ],
+      "scope": "Implement the approved change impact for target path docs/skill-framework/shared/performance-review-handoff.md in luckyrjain/software-builder.",
+      "source_action_refs": [
+        "design-action:action-1",
+        "design-action:action-2",
+        "design-action:action-3",
+        "design-action:action-4",
+        "architecture-action:action-1",
+        "architecture-action:action-2",
+        "architecture-action:action-3",
+        "architecture-action:action-4"
+      ],
+      "source_condition_refs": [
+        "design-condition:condition-1",
+        "design-condition:condition-2",
+        "design-condition:condition-3",
+        "design-condition:condition-4",
+        "design-condition:condition-5",
+        "design-condition:condition-6",
+        "design-condition:condition-7",
+        "architecture-condition:condition-1",
+        "architecture-condition:condition-2",
+        "architecture-condition:condition-3",
+        "architecture-condition:condition-4",
+        "architecture-condition:condition-5",
+        "architecture-condition:condition-6",
+        "architecture-condition:condition-7"
+      ],
+      "target_paths": [
+        "docs/skill-framework/shared/performance-review-handoff.md"
+      ],
+      "task_id": "TASK-003-945c5ca1",
+      "task_type": "code",
+      "title": "Implement changes under docs/skill-framework/shared/performance-review-handoff.md",
+      "verification": [
+        "Run every required test and repository gate for this task."
+      ]
+    },
+    {
+      "acceptance_criteria": [
+        "Implement the approved behavior for skills/loop-task-implementer/scripts/classify_performance_finding.py."
+      ],
+      "completion_evidence": [
+        "Committed diff, focused tests, authoritative CI, and review evidence."
+      ],
+      "dependencies": [
+        "TASK-003-945c5ca1"
+      ],
+      "estimated_scope": {
+        "changed_lines_upper_bound": 200,
+        "confidence": "MEDIUM",
+        "estimate_known": true,
+        "files_upper_bound": 1
+      },
+      "executor": "loop-task-implementer",
+      "required_tests": [],
+      "rollout_notes": [
+        "Use the repository's existing review, CI, and deployment gates."
+      ],
+      "scope": "Implement the approved change impact for target path skills/loop-task-implementer/scripts/classify_performance_finding.py in luckyrjain/software-builder.",
+      "source_action_refs": [
+        "design-action:action-1",
+        "design-action:action-2",
+        "design-action:action-3",
+        "design-action:action-4",
+        "architecture-action:action-1",
+        "architecture-action:action-2",
+        "architecture-action:action-3",
+        "architecture-action:action-4"
+      ],
+      "source_condition_refs": [
+        "design-condition:condition-1",
+        "design-condition:condition-2",
+        "design-condition:condition-3",
+        "design-condition:condition-4",
+        "design-condition:condition-5",
+        "design-condition:condition-6",
+        "design-condition:condition-7",
+        "architecture-condition:condition-1",
+        "architecture-condition:condition-2",
+        "architecture-condition:condition-3",
+        "architecture-condition:condition-4",
+        "architecture-condition:condition-5",
+        "architecture-condition:condition-6",
+        "architecture-condition:condition-7"
+      ],
+      "target_paths": [
+        "skills/loop-task-implementer/scripts/classify_performance_finding.py"
+      ],
+      "task_id": "TASK-004-31d3138e",
+      "task_type": "code",
+      "title": "Implement changes under skills/loop-task-implementer/scripts/classify_performance_finding.py",
+      "verification": [
+        "Run every required test and repository gate for this task."
+      ]
+    },
+    {
+      "acceptance_criteria": [
+        "Implement the approved behavior for skills/loop-task-implementer/tests/test_classify_performance_finding.py.",
+        "make generate-check",
+        "make validate-registry",
+        "make lint-loop-task-implementer",
+        "pytest skills/loop-task-implementer/tests/test_packaged_runtime_isolation.py",
+        "pytest skills/loop-task-implementer/tests/test_classify_performance_finding.py"
+      ],
+      "completion_evidence": [
+        "Committed diff, focused tests, authoritative CI, and review evidence."
+      ],
+      "dependencies": [
+        "TASK-004-31d3138e"
+      ],
+      "estimated_scope": {
+        "changed_lines_upper_bound": 200,
+        "confidence": "MEDIUM",
+        "estimate_known": true,
+        "files_upper_bound": 1
+      },
+      "executor": "loop-task-implementer",
+      "required_tests": [
+        "make generate-check",
+        "make validate-registry",
+        "make lint-loop-task-implementer",
+        "pytest skills/loop-task-implementer/tests/test_packaged_runtime_isolation.py",
+        "pytest skills/loop-task-implementer/tests/test_classify_performance_finding.py"
+      ],
+      "rollout_notes": [
+        "Use the repository's existing review, CI, and deployment gates."
+      ],
+      "scope": "Implement the approved change impact for target path skills/loop-task-implementer/tests/test_classify_performance_finding.py in luckyrjain/software-builder.",
+      "source_action_refs": [
+        "design-action:action-1",
+        "design-action:action-2",
+        "design-action:action-3",
+        "design-action:action-4",
+        "architecture-action:action-1",
+        "architecture-action:action-2",
+        "architecture-action:action-3",
+        "architecture-action:action-4"
+      ],
+      "source_condition_refs": [
+        "design-condition:condition-1",
+        "design-condition:condition-2",
+        "design-condition:condition-3",
+        "design-condition:condition-4",
+        "design-condition:condition-5",
+        "design-condition:condition-6",
+        "design-condition:condition-7",
+        "architecture-condition:condition-1",
+        "architecture-condition:condition-2",
+        "architecture-condition:condition-3",
+        "architecture-condition:condition-4",
+        "architecture-condition:condition-5",
+        "architecture-condition:condition-6",
+        "architecture-condition:condition-7"
+      ],
+      "target_paths": [
+        "skills/loop-task-implementer/tests/test_classify_performance_finding.py"
+      ],
+      "task_id": "TASK-005-3990664d",
+      "task_type": "code",
+      "title": "Implement changes under skills/loop-task-implementer/tests/test_classify_performance_finding.py",
+      "verification": [
+        "Run every required test and repository gate for this task."
+      ]
+    }
+  ],
+  "title": "C4e: classifier, handoff doc, escalation rows",
+  "traceability": {
+    "action_coverage": {
+      "architecture-action:action-1": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "architecture-action:action-2": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "architecture-action:action-3": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "architecture-action:action-4": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "design-action:action-1": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "design-action:action-2": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "design-action:action-3": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "design-action:action-4": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ]
+    },
+    "condition_coverage": {
+      "architecture-condition:condition-1": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "architecture-condition:condition-2": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "architecture-condition:condition-3": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "architecture-condition:condition-4": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "architecture-condition:condition-5": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "architecture-condition:condition-6": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "architecture-condition:condition-7": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "design-condition:condition-1": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "design-condition:condition-2": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "design-condition:condition-3": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "design-condition:condition-4": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "design-condition:condition-5": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "design-condition:condition-6": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ],
+      "design-condition:condition-7": [
+        "TASK-001-2e63f550",
+        "TASK-002-c10cab5d",
+        "TASK-003-945c5ca1",
+        "TASK-004-31d3138e",
+        "TASK-005-3990664d"
+      ]
+    },
+    "required_test_coverage": {
+      "make generate-check": [
+        "TASK-005-3990664d"
+      ],
+      "make lint-loop-task-implementer": [
+        "TASK-005-3990664d"
+      ],
+      "make validate-registry": [
+        "TASK-005-3990664d"
+      ],
+      "pytest skills/loop-task-implementer/tests/test_classify_performance_finding.py": [
+        "TASK-005-3990664d"
+      ],
+      "pytest skills/loop-task-implementer/tests/test_packaged_runtime_isolation.py": [
+        "TASK-005-3990664d"
+      ]
+    }
+  },
+  "verification_gates": [
+    "Every required test, task verification, and traceability item is satisfied."
+  ]
+}
