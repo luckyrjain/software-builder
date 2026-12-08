@@ -22,7 +22,7 @@ Applied to each item whose priority is `Now` or `Next`. `Later`, `Won't-fix now`
 | 2 | Completing the item needs contacting, authenticating against or changing a live or third-party system, or any action beyond editing files in the repository and the normal test, commit and review steps, or it is unclear whether it does | `Not offered: acts outside the repository` |
 | 3 | The affected area is not bounded | `Not offered: area not bounded` |
 | 4 | The remedy is clearly structural, and the area equals, contains or sits inside the area of any backlog item, at any priority, that rule 1 sends to `security-review`, or that meets rule 2's test whatever its own outcome, or the overlap is unclear | `Not offered: area overlaps excluded work` |
-| 5 | An identifier the offer or draft would need (a path or subsystem name) is one that redaction would alter, or one the content rules forbid, for example one that reads as a queue label, tracker status, assignee, merge or review instruction, or any other instruction. This one outcome covers both cases | `Not offered: identifier redacted` |
+| 5 | An identifier the offer or draft would need is one that redaction would alter, or one the content rules forbid, such as a path or subsystem name that reads as a queue label, tracker status, assignee, merge or review instruction, or any other instruction. This one outcome covers both cases | `Not offered: identifier redacted` |
 | 6 | The remedy is clearly structural | `Loop offer` |
 | 7 | It is not clear that the remedy is a bounded task and not structural | `Not offered: shape unclear` |
 | 8 | The item has a `ticket_ref` | `Already tracked` |
