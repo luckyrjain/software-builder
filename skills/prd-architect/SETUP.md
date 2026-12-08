@@ -5,7 +5,7 @@
 | Field | Value |
 |-------|-------|
 | **Owner** | software-builder maintainers |
-| **Last reviewed** | 2026-08-09 |
+| **Last reviewed** | 2026-12-08 |
 | **Review cadence** | Quarterly — or when skill pipeline rules change |
 | **External services** | Optional web search for material unknowns (generalized queries only) |
 
