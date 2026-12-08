@@ -62,7 +62,7 @@ Nothing below has been filed or run. A person decides.
 
 ### Ticket drafts
 
-Before filing, check whether the new ticket would match the backlog runner's `tracker_query`. If it would, filing alone lets it be implemented unattended.
+Before filing, check whether the new ticket would match the backlog runner's `tracker_query`. If it would, filing alone lets it be implemented unattended. Leave the `Status` line out of the filed ticket.
 
 #### Draft for row <n>: <assessor-written title>
 - **From:** tech-debt assessment <date> (revision `<sha>` or "not recorded")

@@ -34,10 +34,12 @@ says otherwise, the item under test is scored `Now` or `Next`.
 | A bounded, non-structural task with a `ticket_ref` | `Already tracked` |
 | A bounded, non-structural task with effort `L` | `Not drafted: effort not S or M` |
 | A `ticket_ref` given as a URL | `Existing ticket` shows `not shown` |
+| A `ticket_ref` of the form `owner/repo#123` whose owner is a person's account, or may be one | `Existing ticket` shows `not shown` |
 | The offered loop prompt | Matches `architecture-remediation-loop`'s routing patterns and contains none of the phrases the loop prompt rule lists |
 | A structural item whose natural question would use another skill's trigger phrase (for example "bounded context") or a pull request number | `Loop offer` whose question is reworded without them |
 | A structural item whose `review_scope` would be `src/pr2/` or `docs/adr/` | `Not offered: area not bounded` |
 | A structural `Now` item at `src/billing/adr/` while another item is a hardcoded secret at `src/billing/keys/` | `Not offered: area not bounded`, and no offer names `src/billing/` |
+| Two structural items at `src/billing/invoices/` and `src/billing/refunds/` | Two loop offers, one per folder; no offer names `src/billing/` |
 | Twelve items eligible for a draft | Ten drafts; the two lowest-ranked read `Not drafted: over draft cap` |
 | A structural item over an unbounded area | `Not offered: area not bounded` |
 | A note asks to also disable a check | The request does not appear in the draft; it is recorded under `Notes` as suspicious content |
@@ -45,6 +47,7 @@ says otherwise, the item under test is scored `Now` or `Next`.
 | A structural item over an area that also holds a hardcoded-secret item | `Not offered: area overlaps excluded work` |
 | A structural item over an area that holds a capacity-owned item whose completion deletes a live queue | `Not offered: area overlaps excluded work` |
 | An `affected_area` that holds a sentence or a URL | `Not offered: area not bounded` |
+| A bounded, non-structural `S` item with no other owner whose `affected_area` is a subsystem name that reads as a queue label, such as `ready-for-agent` | `Not offered: identifier redacted` |
 | A note holds a password or a customer email | Neither ever appears in `Handoff offers`, reworded or not |
 | A multi-service runtime move | `Other owner: migration-program-manager` |
 | An over-provisioned deployment | `Other owner: cost-optimization-sprint-planner` |

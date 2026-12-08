@@ -22,7 +22,7 @@ Applied to each item whose priority is `Now` or `Next`. `Later`, `Won't-fix now`
 | 2 | Completing the item needs contacting, authenticating against or changing a live or third-party system, or any action beyond editing files in the repository and the normal test, commit and review steps, or it is unclear whether it does | `Not offered: acts outside the repository` |
 | 3 | The affected area is not bounded | `Not offered: area not bounded` |
 | 4 | The remedy is clearly structural, and the area equals, contains or sits inside the area of any backlog item, at any priority, that rule 1 sends to `security-review`, or that meets rule 2's test whatever its own outcome, or the overlap is unclear | `Not offered: area overlaps excluded work` |
-| 5 | An identifier the offer or draft would need is one that redaction would alter | `Not offered: identifier redacted` |
+| 5 | An identifier the offer or draft would need (a path or subsystem name) is one that redaction would alter, or one the content rules forbid, for example one that reads as a queue label, tracker status, assignee, merge or review instruction, or any other instruction. This one outcome covers both cases | `Not offered: identifier redacted` |
 | 6 | The remedy is clearly structural | `Loop offer` |
 | 7 | It is not clear that the remedy is a bounded task and not structural | `Not offered: shape unclear` |
 | 8 | The item has a `ticket_ref` | `Already tracked` |
@@ -77,7 +77,7 @@ Nothing below has been filed or run. A person decides.
 
 ### Ticket drafts
 
-Before filing, check whether the new ticket would match the backlog runner's `tracker_query`. If it would, filing alone lets it be implemented unattended.
+Before filing, check whether the new ticket would match the backlog runner's `tracker_query`. If it would, filing alone lets it be implemented unattended. Leave the `Status` line out of the filed ticket.
 
 #### Draft for row <n>: <assessor-written title>
 - **From:** tech-debt assessment <date> (revision `<sha>` or "not recorded")
@@ -93,7 +93,8 @@ Before filing, check whether the new ticket would match the backlog runner's `tr
 `Row` is the item's position in the ranked table. `Existing ticket` is filled for every item that has a
 `ticket_ref`, whatever its outcome. It shows the ref only when the ref is a short ticket key (such as
 `ABC-123`, `#123` or `owner/repo#123`) that redaction would not alter; a URL, free text or a ref that
-redaction would alter shows as `not shown`. The section is always present. With no `Now` or `Next` item it reads `None — no Now or Next items`. A subsection with
+redaction would alter shows as `not shown`. An `owner/repo#123` key whose owner is a person's account, or
+where it is unclear whether it is, also shows as `not shown`. The section is always present. With no `Now` or `Next` item it reads `None — no Now or Next items`. A subsection with
 nothing in it reads `None`.
 
 ## Content rules
@@ -117,7 +118,9 @@ draft fields.
 
 ## Offer rules
 
-- One offer per distinct bounded area; items sharing an area share the offer.
+- `review_scope` is exactly the bounded area that rules 3 and 4 checked for every row the offer lists.
+  Items share an offer only when their areas are identical; sibling areas get separate offers. A scope is
+  never widened, merged into a parent or renamed.
 - The offer carries a `review_scope`, row numbers and one question. It carries no `repo_context` (the
   caller supplies it), no ledger row, disposition, budget change, merge authority or gate waiver.
 - The loop's discovery pass is free to retain nothing. The assessor's score never decides a disposition.
@@ -134,9 +137,10 @@ draft fields.
 
 ## Filing and the backlog runner
 
-Filing is a person copying a draft into their tracker. **Filing alone may make a ticket eligible:**
-`tracker_query` is whatever was configured, and nothing here checks it. Before filing, the person checks
-whether the new ticket would match. If it would, filing is the decision to let it be implemented
+Filing is a person copying a draft into their tracker. The draft's `Status` line records the
+assessment, is not ticket text, and is left out of the filed ticket. **Filing alone may make a ticket
+eligible:** `tracker_query` is whatever was configured, and nothing here checks it. Before filing, the
+person checks whether the new ticket would match. If it would, filing is the decision to let it be implemented
 unattended. `backlog-runner` itself is unchanged, stays `disable-model-invocation: true` and is never
 invoked by the assessor.
 
@@ -158,6 +162,10 @@ item a person already filed is only recognised when the caller passes its `ticke
 - A loop run over an offered area may retain work that belongs to a database, performance, dependency,
   migration, cost or capacity owner; only overlap with security and outside-the-repository items blocks an
   offer.
+- Ticket drafts are not checked for overlap with security or outside-the-repository items. Rule 4
+  covers loop offers only, because a loop run may retain anything in its scope; a draft covers only its
+  own item, which passed rules 1 and 2. A draft whose area also holds excluded work relies on the person
+  filing it and on the executor's general Blocking standard.
 - Nothing stops a person from filing an item the table did not draft.
 - The loop prompt phrase check covers listed phrases only. Some routing patterns combine words that sit
   far apart, so a prompt that follows every rule may still also match another skill. The person reading

@@ -91,7 +91,8 @@ Completion emits the canonical `skill_result` envelope; actions classify against
 
 `definition_of_done`: required_artifacts=[`TECH_DEBT_ASSESSMENT.md`]; required_checks=[business impact
 scored per item, engineering drag scored per item, operational risk scored per item, effort sized per
-item, priority score computed and precedence-ordered verdict derived]; blocked_conditions=[`debt_items`
+item, priority score computed and precedence-ordered verdict derived, `Handoff offers` section present
+with one outcome per `Now`/`Next` item per tech-debt-handoff.md]; blocked_conditions=[`debt_items`
 absent or empty — HARD STOP]; partial_result_behavior=an item whose dimension can't be scored (no
 evidence, ambiguous description) lands as an explicit "Unknown — insufficient evidence" row in the
 report, never silently dropped or folded into a `Won't-fix now` verdict.
