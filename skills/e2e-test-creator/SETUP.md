@@ -6,7 +6,7 @@
 | Field | Value |
 |-------|-------|
 | **Owner** | software-builder maintainers |
-| **Last reviewed** | 2026-08-09 |
+| **Last reviewed** | 2026-12-08 |
 | **Review cadence** | Quarterly — or when pinned MCP package versions change |
 | **External services** | Browser driver + reachable app URL (local/CI) |
 
