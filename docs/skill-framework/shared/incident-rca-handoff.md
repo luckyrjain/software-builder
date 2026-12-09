@@ -212,8 +212,15 @@ whose `specialist_inputs.performance_review_origin` is `true` or that carries a
 `specialist_inputs.benchmark_gate` key (any value, including `null`), and its path set gains `migrations/**`,
 `alembic/**` and `*.sql`. `reviewer.md` condition 9 carries the extension and is the authority for the set in
 force. The three new path patterns also apply to `incident_rca_origin` tasks (a behaviour change for C3 tasks,
-because the path set is shared), and the unchanged evidence prefix `incident_rca_infra: ` misleads for two of
-the three origins.
+because the path set is shared), and the unchanged evidence prefix `incident_rca_infra: ` misleads for every
+origin other than `incident_rca_origin`.
+
+**Origin set after C6.** The `database-review`, `observability-review` and `resilience-review` handoff (see
+[database-observability-resilience-handoff.md](database-observability-resilience-handoff.md)) adds three more
+origin keys to condition 9, each gating when `true`: `database_review_origin`, `observability_review_origin` and
+`resilience_review_origin`. The path set is unchanged, so condition 9 now has six origin keys in all
+(`incident_rca_origin`, `performance_review_origin`, `benchmark_gate` and these three). The same handoff adds
+condition 11, which `reviewer.md` declares.
 
 ## Disclosed residuals
 

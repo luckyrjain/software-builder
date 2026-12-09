@@ -2,6 +2,26 @@
 
 For earlier history, see the `## loop-task-implementer` section in the repository root `CHANGELOG.md`.
 
+## Unreleased — C6 database, observability and resilience review handoff (2026-12-09)
+
+Closes gap-backlog ticket C6. A finding from `database-review`, `observability-review` or `resilience-review` may
+become one independent task for this skill, but only when the new pure classifier
+`scripts/classify_review_finding.py` (C6a, PR #410) returns `QUALIFYING`. Only application-code remedies qualify;
+DDL, migrations, dashboards, alerts, SLOs and routing stay human. Nothing in `orchestrator.md` or `builder.md` calls
+the classifier (a follow-up); the Reviewer conditions below are the enforced downstream controls.
+
+- New `docs/skill-framework/shared/database-observability-resilience-handoff.md`: allowlists, classifier contract,
+  envelope mapping, task text, conditions and disclosed residuals. Six rows (forward and reverse for each skill)
+  in `cross-skill-escalation.md` and the regenerated `docs/README.md` routing block.
+- `reviewer.md` condition 9: the origin set gains `database_review_origin`, `observability_review_origin` and
+  `resilience_review_origin` (path set and evidence prefix unchanged).
+- `reviewer.md` condition 11 (new): a task with one of those three origin keys is blocked when its PR changes
+  alerting, dashboard, SLO, paging or collector configuration (11(a)), or, for `database_review_origin` only,
+  schema-definition paths that condition 9 misses (11(b)); evidence prefix `"ops_review_config: "`.
+- Tests: `test_database_observability_resilience_handoff_doc.py` (doc tables equal the script, condition 11
+  patterns and glob semantics), `test_database_observability_resilience_matrix_rows.py`; the condition 9 and
+  Blocking-standard pins now cover six origin keys and conditions 1 to 11.
+
 ## Unreleased — B3 regression gate base is the Orchestrator-computed merge-base (2026-10-02)
 
 Fixes a dead input in the B3 regression gate. `reviewer.md` told the Reviewer to check out
