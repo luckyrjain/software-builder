@@ -26,7 +26,7 @@ backlog-runner:
     target: backlog-runner
   risk_class:
   - unattended
-  - merge
+  - repository-write
   version: 1.0.0
   type: trigger
   authority: read-only
@@ -34,7 +34,7 @@ backlog-runner:
     repository: write
     external_actions: write
     unattended: true
-    merge: true
+    merge: false
   output_contract:
     produces:
     - implementation_pr

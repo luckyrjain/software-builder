@@ -5,6 +5,9 @@ frontmatter should match the version of the latest entry below that names that f
 
 ## [Unreleased] — non-null default session budgets (2026-09-18)
 
+### Fixed
+- Registry no longer declares `permissions.merge: true` or the `merge` risk class; the skill never merges. `risk_class` is now `unattended` + `repository-write`, matching its `repository: write` permission. Its `authority: read-only` understatement stays an open ADR 0008 inconsistency.
+
 ### Changed
 - `deadline` defaults to start + 8 hours and `session_token_budget` to `max_tasks_per_run` × 2,000,000
   estimated tokens; unset or `null` is no longer unbounded. `unlimited` opts out explicitly and the
