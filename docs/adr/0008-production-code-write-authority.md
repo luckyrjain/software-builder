@@ -58,8 +58,7 @@ stated before they are built.
 - **Negative:** every new executor inherits `loop-task-implementer`'s weight (heavy contract
   validation), until a lighter path exists (backlog B2).
 - **Known inconsistencies, not fixed here:** `mysql-to-postgres-sql` edits application code outside the loop (point 1),
-  and `backlog-runner` is registered `read-only` (with `permissions.merge: true`, although its docs hardcode merge to
-  false) although it
+  and `backlog-runner` is registered `read-only` although it
   drives PR creation through `loop-task-implementer` (backlog E1). The registry understates its
   effective authority, which this decision classes as a defect.
 - **Not decided here:** whether merge is ever granted to an executor, and under what conditions.
