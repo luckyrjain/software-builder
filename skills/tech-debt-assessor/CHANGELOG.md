@@ -1,5 +1,16 @@
 # Changelog — tech-debt-assessor
 
+## 1.1.2 — 2026-12-09
+
+### Changed
+
+- `Existing ticket` shows only the three named key shapes (`ABC-123`, `#123`, `owner/repo#123`, subject to
+  the person-account rule); any other shape shows `not shown`. New pressure-test row.
+- The `ready-for-agent` pressure-test row states that rule 2 does not exclude the item.
+- The export-header ticket draft in `examples.md` says why no responsibility moves and that no public
+  name, signature or file format changes. It uses one term (`hardcodes`) with the item description, and
+  its loop offer reads `Row 1:`.
+
 ## 1.1.1 — 2026-12-08
 
 ### Changed
