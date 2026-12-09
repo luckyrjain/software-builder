@@ -714,7 +714,7 @@ contracts:
         repository: write
         external_actions: write
         unattended: true
-        merge: true
+        merge: false
       bug-diagnosis:
         repository: read
         external_actions: none
@@ -2948,7 +2948,7 @@ skills:
       target: backlog-runner
     risk_class:
     - unattended
-    - merge
+    - repository-write
     version: 1.0.0
     type: trigger
     authority: read-only
@@ -2956,7 +2956,7 @@ skills:
       repository: write
       external_actions: write
       unattended: true
-      merge: true
+      merge: false
     output_contract:
       produces:
       - implementation_pr
