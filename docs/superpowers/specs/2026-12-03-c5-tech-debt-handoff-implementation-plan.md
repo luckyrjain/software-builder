@@ -62,7 +62,7 @@ Apply design revision 6:
 **Acceptance criteria**
 
 1. The shared document carries the revision 6 rule exactly; no other rule changes.
-2. Every example phrase in the rule matches a pattern of a skill other than `architecture-remediation-loop`, or that skill's exclude pattern, in `scripts/registry/routing_rules.yaml` (case-insensitive). The bare template with a clean scope and question routes to `architecture-remediation-loop` alone.
+2. Every example phrase in the rule matches a pattern of a skill other than `architecture-remediation-loop`, or that skill's exclude pattern, in `scripts/registry/routing_rules.yaml` (case-insensitive). The bare template with a clean scope and question routes to `architecture-remediation-loop` alone. (Superseded by revision 7, task C5-5 acceptance criterion 2: the prompt may still match another skill.)
 3. `make generate-check` passes; `make lint` has no failure beyond the known `test_sb_wheel_smoke` baseline.
 
 ## Task C5-5 (review follow-up, same pull request)

@@ -1,5 +1,18 @@
 # Changelog — tech-debt-assessor
 
+## 1.1.1 — 2026-12-08
+
+### Changed
+
+- A loop offer's `review_scope` is exactly the area the rules checked; sibling areas get separate
+  offers, and a scope is never widened, merged into a parent or renamed.
+- An `owner/repo#123` ticket key whose owner is, or may be, a person's account shows as `not shown`.
+- Rule 5 (`Not offered: identifier redacted`) also covers an identifier the content rules forbid.
+- New disclosed residual: ticket drafts are not checked for overlap with excluded work.
+- The `Status` line of a draft is left out of the filed ticket.
+- `examples.md` shows the `Handoff offers` section in every scenario and adds a scenario with a ticket
+  draft and a loop offer. `definition_of_done` names the section.
+
 ## 1.1.0 — 2026-12-03
 
 ### Added

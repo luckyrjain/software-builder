@@ -16,6 +16,7 @@ Conventions: [examples-conventions](../../docs/skill-framework/shared/examples-c
 | 8 | "Is checkout-api overprovisioned?" | **Wrong skill** → k8s-overprovisioning-datadog directly |
 | 9 | "Plan the migration off the legacy billing service" | **Wrong skill** → migration-program-manager directly |
 | 10 | A "Now" item's description reveals it's actually a multi-service migration, not a fixable debt item | Report flags it in Notes; caller offered handoff to **migration-program-manager** |
+| 11 | Two `Next` items: two modules in one folder that import each other, and a small bounded fix with a checkable result | `Handoff offers` gives the first a `Loop offer` and the second a `Ticket draft`; nothing is filed or run |
 
 ---
 
@@ -50,11 +51,30 @@ operational risk ÷ effort`
 | `Legacy MD5 password hashing (auth-service)` | 5 | 2 | 3 | 2 | 15.0 | Now |
 | `Logging util memory leak (platform-logging)` | 3 | 4 | 5 | 4 | 15.0 | Now |
 | `Dead feature-flag branch (payments)` | 1 | 1 | 1 | 1 | 1.0 | Won't-fix now |
+
+## Handoff offers
+
+Nothing below has been filed or run. A person decides.
+
+| Row | Item | Priority | Outcome | Existing ticket |
+|-----|------|----------|---------|-----------------|
+| 1 | `Legacy MD5 password hashing (auth-service)` | Now | Other owner: `security-review` | — |
+| 2 | `Logging util memory leak (platform-logging)` | Now | Other owner: `performance-review` | — |
+
+### Loop offers
+None
+
+### Ticket drafts
+None
 ```
 
 Note: both `Now` verdicts are override-driven, not computed-score-driven — the auth item via the
 `business_impact = 5` override and the logging item via the `operational_risk = 5` override; both
 items' computed scores (15.0 each) would otherwise only reach `Next` (`8 <= priority_score < 20`).
+
+Note: row 1 is cryptography, so the `security-review` owner row applies. For row 2 it is unclear whether
+the performance row covers a memory leak, so that row applies; it is above the `capacity-planner` row,
+so `performance-review` is named. The `Won't-fix now` item gets no row.
 
 ---
 
@@ -85,6 +105,20 @@ warehouse, flagged in last compliance audit", affected_area: "analytics", ticket
 | Item | Rationale |
 |------|-----------|
 | `Unencrypted PII at rest (analytics)` | Confirmed compliance-audit finding (`COMPL-881`) — `Now` via the business-impact override, independent of the low 2.5 computed score. |
+
+## Handoff offers
+
+Nothing below has been filed or run. A person decides.
+
+| Row | Item | Priority | Outcome | Existing ticket |
+|-----|------|----------|---------|-----------------|
+| 1 | `Unencrypted PII at rest (analytics)` | Now | Other owner: `security-review` | `COMPL-881` |
+
+### Loop offers
+None
+
+### Ticket drafts
+None
 ```
 
 ---
@@ -110,6 +144,10 @@ with no known vulnerabilities, just annoying to maintain", affected_area: "inter
 | Item | Business impact | Engineering drag | Operational risk | Effort | Priority score | Priority |
 |------|------------------|-------------------|--------------------|--------|-----------------|----------|
 | `Outdated charting library (internal-tools)` | 2 | 3 | 1 | 2 | 3.0 | Later |
+
+## Handoff offers
+
+None — no Now or Next items
 ```
 
 ---
@@ -135,6 +173,10 @@ affected_area: "payments"}]` — no `notes`, no `ticket_ref`, no `repo_context` 
 | Item | Business impact | Engineering drag | Operational risk | Effort | Priority score | Priority |
 |------|------------------|-------------------|--------------------|--------|-----------------|----------|
 | `Payment retry logic refactor (payments)` | 3 | Unknown | Unknown | 2 | Unknown | Unknown — insufficient evidence |
+
+## Handoff offers
+
+None — no Now or Next items
 
 ## Notes
 
@@ -170,6 +212,20 @@ to move to the new microservice platform before we can retire the monolith entir
 |------|------------------|-------------------|--------------------|--------|-----------------|----------|
 | `Billing service monolith-to-microservice move (billing)` | 4 | 4 | 3 | 5 | 9.6 | Next |
 
+## Handoff offers
+
+Nothing below has been filed or run. A person decides.
+
+| Row | Item | Priority | Outcome | Existing ticket |
+|-----|------|----------|---------|-----------------|
+| 1 | `Billing service monolith-to-microservice move (billing)` | Next | Other owner: `migration-program-manager` | — |
+
+### Loop offers
+None
+
+### Ticket drafts
+None
+
 ## Notes
 
 - `Billing service monolith-to-microservice move (billing)`: description describes a multi-service
@@ -181,3 +237,63 @@ to move to the new microservice platform before we can retire the monolith entir
 **Handoff prompt offered to the caller:** "This item looks like a multi-service migration rather than a
 fixable-in-place debt item — want me to hand off to migration-program-manager to plan the migration
 itself?"
+
+---
+
+### Scenario: Handoff offers — a ticket draft and a loop offer
+
+**Caller:** `debt_items: [{description: "orders.py and shipping.py import each other, so a change to
+either one forces a change to the other", affected_area: "src/fulfilment/"}, {description: "Three modules
+under src/reports/export/ hardcode an identical CSV header, so renaming a column means editing all
+three", affected_area: "src/reports/export/"}]` — no `notes`, no `ticket_ref`.
+
+**Agent:**
+
+1. Inputs — 2 items parsed, `effort_unit` defaults to T-shirt size
+2. Analyze — fulfilment item: business_impact 3, engineering_drag 4, operational_risk 3, effort 2 (M).
+   Score = (3×4×3)/2 = 18.0. Export item: business_impact 2, engineering_drag 3, operational_risk 2,
+   effort 1 (S). Score = (2×3×2)/1 = 12.0
+3. Report — both `Next`. Handoff offers, rule by rule: neither item has an owner row or needs action
+   outside the repository, and both areas are bounded paths. The export remedy only moves text that is
+   written in code; the exported files, their data and their format stay the same, so the database
+   owner row does not apply. The fulfilment remedy changes dependency direction, so it is structural; no
+   backlog item is a security or outside-the-repository item, so nothing overlaps, and it gets a
+   `Loop offer`. The export remedy is one change in one folder with no design decision, has no
+   `ticket_ref`, scores effort 1 and has a checkable criterion, so it gets a `Ticket draft`
+
+**Expected fragment:**
+
+```
+## Handoff offers
+
+Nothing below has been filed or run. A person decides.
+
+| Row | Item | Priority | Outcome | Existing ticket |
+|-----|------|----------|---------|-----------------|
+| 1 | `Circular imports (src/fulfilment/)` | Next | Loop offer | — |
+| 2 | `Header line defined three times (src/reports/export/)` | Next | Ticket draft | — |
+
+### Loop offers
+- Rows 1: "Run the architecture remediation loop on `src/fulfilment/`. Question: Which of `orders.py` and `shipping.py` should stop importing its partner, so that imports run one way?"
+
+### Ticket drafts
+
+Before filing, check whether the new ticket would match the backlog runner's `tracker_query`. If it would, filing alone lets it be implemented unattended. Leave the `Status` line out of the filed ticket.
+
+#### Draft for row 2: Define the export header line once
+- **From:** tech-debt assessment 2026-12-08 (revision "not recorded")
+- **Priority:** Next — score 12.0 (impact 2, drag 3, risk 2, effort 1)
+- **Affected area:** `src/reports/export/`
+- **Scope:** Each export module in this folder writes out the header line from its own constant. Move
+  that line into one constant the modules share. This is a code-only change: the exported files stay
+  byte-for-byte the same.
+- **Out of scope:** Editing the columns, their names or order, or the rows the exports write.
+- **Acceptance criteria:**
+  1. The three export modules in `src/reports/export/` take the header line from one shared constant.
+  2. A test shows that each export's first output line is the same as before the change.
+- **Status:** not filed
+```
+
+Note: the loop prompt names only the folder and two file names, and contains none of the trigger
+phrases or request-number shapes the loop prompt rule lists. It may still match another skill's
+routing; the person reading the offer chooses which skill to run.
