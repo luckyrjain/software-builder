@@ -894,3 +894,37 @@ def test_deterministic_and_pure():
 def test_returns_only_the_two_literals():
     assert {_call(c) for c in IDS} == {"QUALIFYING"}
     assert _call("db_tx", status="x") == "NOT_QUALIFYING"
+
+
+# ---------------------------------------------------------------------------
+# str subclasses must not defeat the exclusion or equality checks (review of 8e23ae98).
+# ---------------------------------------------------------------------------
+
+
+class _LowerLiar(str):
+    def lower(self):
+        return "fine"
+
+
+class _NeverNotEqual(str):
+    def __ne__(self, other):
+        return False
+
+
+def test_str_subclass_cannot_hide_an_excluded_finding_text():
+    assert _call(finding_text=_LowerLiar("drop table x")) == "NOT_QUALIFYING"
+
+
+def test_str_subclass_cannot_hide_an_excluded_row_id():
+    assert _call(row_id=_LowerLiar("drop_table")) == "NOT_QUALIFYING"
+
+
+def test_str_subclass_cannot_fake_evidence_status():
+    assert _call(evidence_status=_NeverNotEqual("bogus")) == "NOT_QUALIFYING"
+
+
+def test_plain_str_subclass_is_not_qualifying():
+    class _Plain(str):
+        pass
+
+    assert _call(status=_Plain("Changes required")) == "NOT_QUALIFYING"

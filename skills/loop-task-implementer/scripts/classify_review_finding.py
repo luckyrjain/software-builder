@@ -53,7 +53,7 @@ Caller-convention limits (stated honestly, not claimed as controls):
 ``builder.md``; wiring is a follow-up.
 
 The single most important safety property: it fails closed toward ``NOT_QUALIFYING`` on any malformed,
-``None``, empty, wrong-typed or unrecognized input on any argument, and never raises. It is pure: no
+``None``, empty, wrong-typed (a ``str`` subclass included) or unrecognized input on any argument, and never raises. It is pure: no
 I/O, no network, no state.
 """
 
@@ -222,6 +222,22 @@ def classify_review_finding(
     Returns:
         ``"QUALIFYING"`` only when all eight axes hold; ``"NOT_QUALIFYING"`` otherwise. Never raises.
     """
+    # Exact-type check: a ``str`` subclass can override ``lower``, ``__ne__`` and friends and defeat the
+    # exclusion and equality checks, so every string argument must be exactly ``str`` (or ``None``
+    # where optional).
+    for value, optional in (
+        (skill, False),
+        (section, False),
+        (row_key, True),
+        (status, False),
+        (row_id, True),
+        (finding_text, False),
+        (evidence_status, False),
+    ):
+        if value is None and optional:
+            continue
+        if type(value) is not str:
+            return "NOT_QUALIFYING"
     try:
         return _classify(
             skill,
