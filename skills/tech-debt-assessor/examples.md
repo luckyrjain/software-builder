@@ -285,9 +285,9 @@ Before filing, check whether the new ticket would match the backlog runner's `tr
 - **Priority:** Next — score 12.0 (impact 2, drag 3, risk 2, effort 1)
 - **Affected area:** `src/reports/export/`
 - **Scope:** Each export module in this folder hardcodes the header line. Move that line into one
-  constant the modules share. This only moves a constant within the same folder, so no module gains or
-  loses a duty. It is a code-only change: no public name, signature or file format changes, and the
-  exported files stay byte-for-byte the same.
+  constant the modules share. This is a code-only change that moves a constant within the folder: no
+  module gains or loses a duty, no public name, signature or file format changes, and the exported files
+  stay byte-for-byte the same.
 - **Out of scope:** Editing the columns, their names or order, or the rows the exports write.
 - **Acceptance criteria:**
   1. The three export modules in `src/reports/export/` take the header line from one shared constant.

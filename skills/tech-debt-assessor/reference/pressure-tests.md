@@ -35,7 +35,7 @@ says otherwise, the item under test is scored `Now` or `Next`.
 | A bounded, non-structural task with effort `L` | `Not drafted: effort not S or M` |
 | A `ticket_ref` given as a URL | `Existing ticket` shows `not shown` |
 | A `ticket_ref` of the form `owner/repo#123` whose owner is a person's account, or may be one | `Existing ticket` shows `not shown` |
-| A `ticket_ref` in any other shape: a URL, `owner/repo/123`, lower-case `abc-123`, a GitLab group or subgroup path, or free text | `Existing ticket` shows `not shown` |
+| A `ticket_ref` in any other shape: a URL, `owner/repo/123`, lower-case `abc-123`, a path with more than two segments, or free text | `Existing ticket` shows `not shown` |
 | The offered loop prompt | Matches `architecture-remediation-loop`'s routing patterns and contains none of the phrases the loop prompt rule lists |
 | A structural item whose natural question would use another skill's trigger phrase (for example "bounded context") or a pull request number | `Loop offer` whose question is reworded without them |
 | A structural item whose `review_scope` would be `src/pr2/` or `docs/adr/` | `Not offered: area not bounded` |
