@@ -35,6 +35,14 @@ You receive:
 - Gated task only (§Benchmark gate): `specialist_inputs.performance_review_origin` and
   `specialist_inputs.benchmark_gate` and, for Lens B, the `benchmark_gate_result` projection or the statement
   "no result"
+- Origin task only: the origin markers the task input carries (`specialist_inputs.dependency_upgrade_origin`,
+  `specialist_inputs.incident_rca_origin`, `specialist_inputs.performance_review_origin`,
+  `specialist_inputs.database_review_origin`, `specialist_inputs.observability_review_origin`,
+  `specialist_inputs.resilience_review_origin`), with `specialist_inputs.expected_current_version` and
+  `specialist_inputs.expected_target_version` for a dependency task. Blocking-standard conditions 8, 9 and 11 use
+  them, on either lens. If such a condition applies and the package has no `Base commit`, raise `NEEDS_EVIDENCE`
+  for it, with evidence beginning `origin_base_commit: `; never treat it as passed
+- `regression_gate.command` and `regression_gate.root_cause_summary`, when the task carries them (§Regression gate)
 
 Do not request or rely on the implementation author's private reasoning or self-review.
 
@@ -282,8 +290,10 @@ A finding may be marked `PROPOSED_BLOCKING` only when it has concrete repository
    `PROPOSED_BLOCKING` finding using the existing finding schema unmodified, and its `evidence` field
    must begin with the literal prefix `"dependency_hop: "`.
 9. A task whose own `specialist_inputs.incident_rca_origin` is `true`, or whose own
-   `specialist_inputs.performance_review_origin` is `true`, or that carries a `specialist_inputs.benchmark_gate`
-   key (any value, including `null`), and whose PR's actual changed-path list contains any path matching
+   `specialist_inputs.performance_review_origin` is `true`, or whose own `specialist_inputs.database_review_origin`,
+   `specialist_inputs.observability_review_origin` or `specialist_inputs.resilience_review_origin` is `true`, or
+   that carries a `specialist_inputs.benchmark_gate` key (any value, including `null`), and whose PR's actual
+   changed-path list contains any path matching
    `*.tf`, `*.tfvars`, `*.hcl`, `*.rego`, `terraform/**`, `cloudformation/**`, `helm/**`, `charts/**`,
    `k8s/**`, `kubernetes/**`, `manifests/**`, `iam/**`, `policies/**`, `.github/workflows/**`, `.gitlab-ci.yml`, `Jenkinsfile`, `.circleci/**`,
    `kustomization.yaml`, `cdk.json`, `Pulumi.*.yaml`, `Dockerfile*`, `docker-compose*.yml`, `migrations/**`,
@@ -301,8 +311,10 @@ A finding may be marked `PROPOSED_BLOCKING` only when it has concrete repository
    evaded the authoring-time keyword gate (see
    [incident-rca-handoff.md](../../../docs/skill-framework/shared/incident-rca-handoff.md)) and for a
    performance-review-originated task (see
-   [performance-review-handoff.md](../../../docs/skill-framework/shared/performance-review-handoff.md)) — in
-   an infrastructure-as-code repository an ordinary merged PR is the live change, which condition 7 (scoped
+   [performance-review-handoff.md](../../../docs/skill-framework/shared/performance-review-handoff.md)) and for a
+   database-, observability- or resilience-review-originated task (see
+   [database-observability-resilience-handoff.md](../../../docs/skill-framework/shared/database-observability-resilience-handoff.md))
+   — in an infrastructure-as-code repository an ordinary merged PR is the live change, which condition 7 (scoped
    to credential/identity/secrets systems) does not cover. It fires on the PR's own actual diff,
    regardless of which lens(es) this dispatch actually runs. A finding raised under this condition is an
    ordinary `PROPOSED_BLOCKING` finding using the existing finding schema unmodified, and its `evidence`
@@ -322,6 +334,33 @@ A finding may be marked `PROPOSED_BLOCKING` only when it has concrete repository
     missing result, is `NEEDS_EVIDENCE` with that prefix, `IMPROVED_CLEAR` included (human acceptance
     always). The result reason is the `reason` of the projection packaged for Lens B (§Benchmark gate); Lens A
     receives no result and raises nothing for that.
+
+11. A task whose own `specialist_inputs.database_review_origin`, `specialist_inputs.observability_review_origin`
+    or `specialist_inputs.resilience_review_origin` is `true` is itself Blocking-standard condition 11 when its
+    PR's actual changed-path list (computed by you, the Reviewer, as `git diff --name-only --no-renames` against
+    the base, never from the task's own text) contains a path that fits either part:
+    - **11(a)** (any of the three origin keys): alerting, dashboard, SLO, paging or collector configuration, one of
+      `alerts/**`, `alerting/**`, `*.rules.yml`, `*.rules.yaml`, `alertmanager*.yml`, `alertmanager*.yaml`,
+      `prometheus*.yml`, `prometheus*.yaml`, `prometheus/**`, `grafana/**`, `dashboards/**`, `*.dashboard.json`,
+      `monitors/**/*.json`, `monitors/**/*.y*ml`, `slo.y*ml`, `slo.json`, `slo-*.y*ml`, `slo_*.y*ml`, `*.slo.y*ml`,
+      `slos/**/*.y*ml`, `pagerduty*.y*ml`, `opsgenie*.y*ml`, `*.alert*.json`, `otel-collector*.y*ml`,
+      `otelcol*.y*ml` or `otel-collector/**`.
+    - **11(b)** (`database_review_origin` only): schema-definition paths that condition 9 misses, one of
+      `db/migrate/**`, `prisma/**`, `*.prisma`, `schema.rb`, `db/changelog/**`, `flyway/**`, `flyway*.conf` or
+      `*.ddl`.
+
+    Glob semantics: gitignore-style; `**` matches zero or more directories, `*` does not cross `/`, every pattern
+    matches at any directory depth (including patterns containing `/`, so `deploy/alerts/x.yml` matches
+    `alerts/**`), and a pattern without `/` matches a basename. Each pattern carries a config extension or a
+    config directory, so application code such as `metrics/prometheus.py` does not match. The accepted cost is a
+    false block on application code in a directory named `alerts/`, `alerting/`, `dashboards/`, `grafana/`,
+    `prometheus/`, `otel-collector/`, `prisma/` or `flyway/`, which escalates to a human, a safe-direction error.
+    The path set is best-effort and layout-dependent. Condition 7 covers credentials only and condition 9
+    infrastructure and DDL paths, so neither covers these. It fires on the PR's own actual diff, regardless of
+    which lens(es) this dispatch actually runs (see
+    [database-observability-resilience-handoff.md](../../../docs/skill-framework/shared/database-observability-resilience-handoff.md)).
+    A finding raised under this condition is an ordinary `PROPOSED_BLOCKING` finding using the existing finding
+    schema unmodified, and its `evidence` field must begin with the literal prefix `"ops_review_config: "`.
 
 Do not mark as blocking:
 

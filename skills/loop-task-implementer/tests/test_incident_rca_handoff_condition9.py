@@ -18,7 +18,14 @@ _SECTION = "## Reviewer Blocking-standard condition 9"
 _EXTENSION_PARAGRAPH = "**Origin set and path set after C4.**"
 _LIST_START = "matching"
 _LIST_END = "is itself Blocking-standard condition 9"
-_ORIGIN_KEYS = ("incident_rca_origin", "performance_review_origin", "benchmark_gate")
+_ORIGIN_KEYS = (
+    "incident_rca_origin",
+    "performance_review_origin",
+    "benchmark_gate",
+    "database_review_origin",
+    "observability_review_origin",
+    "resilience_review_origin",
+)
 _ADDITIONS = ("migrations/**", "alembic/**", "*.sql")
 
 _S4 = (
@@ -86,7 +93,7 @@ def test_no_statement_says_incident_rca_origin_is_the_only_key():
 
 
 def test_every_origin_key_in_reviewer_md_condition_9_is_in_the_doc():
-    # Searches only the three known names (the origins C4f wired), so it cannot see a fourth origin key.
+    # Searches only the six known names (C4f's three and C6's three), so it cannot see a seventh origin key.
     block = _reviewer_condition_9()
     declared = [key for key in _ORIGIN_KEYS if key in block]
     assert declared, "condition 9 of reviewer.md names none of the known origin keys"

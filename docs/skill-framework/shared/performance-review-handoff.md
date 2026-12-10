@@ -535,8 +535,9 @@ Open questions carried from the parent design, under the parent's numbers:
 
 Further residuals:
 
-- The unchanged evidence prefix `incident_rca_infra: ` misleads for two of the three origins of Reviewer
-  condition 9.
+- The unchanged evidence prefix `incident_rca_infra: ` misleads for every origin of Reviewer condition 9 other
+  than `incident_rca_origin` (six origin keys after C6; see
+  [database-observability-resilience-handoff.md](database-observability-resilience-handoff.md)).
 - **The gate run is not isolated from the Orchestrator.** The change's build hooks, and head code in the children
   of `compare`, run as the Orchestrator's user. They can read and write whatever that user can: the installed
   skill (workflow files and harness, including for later tasks), agent configuration, the state file and run log,
