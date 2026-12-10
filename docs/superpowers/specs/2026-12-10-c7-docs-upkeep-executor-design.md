@@ -1,6 +1,6 @@
 # System design: C7 docs upkeep executor
 
-Revision 3. Source: [architecture review](2026-12-10-c7-docs-upkeep-executor-architecture-review.md) (Approved with conditions, 7). Base: `origin/main` at `c6b84311`.
+Revision 4. Source: [architecture review](2026-12-10-c7-docs-upkeep-executor-architecture-review.md) (Approved with conditions, 7). Base: `origin/main` at `c6b84311`.
 
 ## Components
 
@@ -33,8 +33,10 @@ Rules 1 to 8 below apply to the net diff. A single commit's diff is held to rule
 status `D` (old mode `100644`, new mode `000000`), so renaming or dropping a document the branch itself added
 is not refused. Deleting a document that exists at `<base>` is still refused by the net diff.
 
-Exit 0: every entry is permitted. Exit 1: a violation, each printed with its reason. Exit 2: usage, git failure
-or unreadable output. The module exposes a pure function `docs_path_violations(raw: bytes, *, allow_delete: bool = False) ->
+Exit 0: every entry is permitted. Exit 1: a violation, each printed with its reason. Exit 2: usage, git failure,
+unreadable output, or a failed range check (not a full lower-case commit id, `<base>` not an ancestor, empty net
+diff). Single commits may have status `A`, `M` or `D` only. `README.md`, `CHANGELOG.md` and `docs` in rule 7 are
+matched exactly; the first `skills` segment decides rule 8. The module exposes a pure function `docs_path_violations(raw: bytes, *, allow_delete: bool = False) ->
 list[str]` over the raw records.
 
 An entry of the net diff is permitted only if **all** of these hold:
@@ -42,7 +44,8 @@ An entry of the net diff is permitted only if **all** of these hold:
 1. Status is `A` or `M`. Deletions, type changes and therefore renames are refused.
 2. New mode is `100644`; old mode is `100644`, or `000000` for an addition (for a per-commit `D`, old `100644` and
    new `000000`). This refuses symlinks, submodules and executable files.
-3. The path is printable ASCII with no backslash, and no segment is empty or starts with `.`.
+3. The path is printable ASCII with no backslash, and no segment is empty, starts with `.` or a space, or ends
+   with `.` or a space.
 4. The file name ends in `.md` (lower case).
 5. No directory segment, compared without regard to case, is one of `workflow`, `workflows`, `reference`,
    `prompts`, `agents`, `commands`, `rules`, `steering`, `evals`, `tests`, `fixtures`, `templates`,
@@ -179,7 +182,7 @@ Rollback is a revert in reverse order.
   refused content stays open until a person closes it.
 - The classifier judges paths and modes, not content. Markdown that a documentation build executes, or text
   that instructs a later agent, passes it. A change made and undone inside a merge commit's own resolution is
-  not seen.
+  not seen, nor is one added in one merge's resolution and removed in another's.
 - It does not stop the Builder from writing other files in its worktree.
 - Which documentation is stale, whether the text is accurate, ADR status and the security-change exclusion are
   judgments, not code. An edit to an accepted ADR's text passes the classifier.
@@ -204,3 +207,6 @@ Rollback is a revert in reverse order.
 - Revision 3 (after the confirmation review): single commits may delete, so an added-then-renamed document is
   not refused for ever; grafts are disabled; a parentless commit in the range is a violation; the failure row
   no longer says another commit can clear a refusal.
+- Revision 4 (after the C7a build): a segment may not start or end with a space or end with a dot, because
+  `workflow.` or `agents ` resolve to refused names on Windows; exit codes and matching details the builder had
+  to decide are now written down; the merge-resolution residual is widened.

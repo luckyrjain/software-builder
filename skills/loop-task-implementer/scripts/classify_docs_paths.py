@@ -88,8 +88,8 @@ def _refusal(old: str, new: str, status: str, path: bytes, allow_delete: bool) -
     if any(not 0x20 <= byte <= 0x7E for byte in path) or b"\\" in path:
         return "path is not printable ASCII without backslashes (rule 3)"
     parts = path.decode("ascii").split("/")
-    if any(not part or part.startswith(".") for part in parts):
-        return "path has an empty or dot-prefixed segment (rule 3)"
+    if any(not part or part.startswith((".", " ")) or part.endswith((".", " ")) for part in parts):
+        return "path has an empty segment or one with a leading or trailing dot or space (rule 3)"
     *dirs, name = parts
     if not name.endswith(".md"):
         return "file name does not end in .md (rule 4)"

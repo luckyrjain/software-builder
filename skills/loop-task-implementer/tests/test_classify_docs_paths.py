@@ -37,7 +37,7 @@ def _record(path: bytes, status: str = "M", old: str | None = None, new: str | N
 
 @pytest.mark.parametrize("path", [
     "README.md", "CHANGELOG.md", "pkg/README.md", "pkg/sub/CHANGELOG.md", "docs/a.md", "docs/adr/0001-x.md", "docs/with space.md",
-    "skills/x/README.md", "skills/x/CHANGELOG.md", "plugins/Skills/x/README.md", "docs/workflow.md",
+    "skills/x/README.md", "skills/x/CHANGELOG.md", "plugins/Skills/x/README.md", "docs/workflow.md", "docs/v1.2 notes/a b.c.md",
 ])
 @pytest.mark.parametrize("status", ["A", "M"])
 def test_permitted_paths(path, status):
@@ -48,7 +48,9 @@ def test_permitted_paths(path, status):
     (3, b"docs/a\n.md"), (3, b"docs/a\t.md"), (3, b"docs/a\x7f.md"), (3, "docs/café.md".encode()), (3, b"docs/\xff.md"),
     (3, b"docs\\a.md"), (3, b".github/README.md"), (3, b"docs/.hidden.md"), (3, b"docs/../README.md"), (3, b"docs//a.md"),
     (3, b"/README.md"), (3, b"docs/"),
-    (4, b"docs/a.MD"), (4, b"docs/a.mdx"), (4, b"docs/a.py"), (4, b"docs/a.md "), (4, b"README"), (4, b"app.py"),
+    (3, b"docs/workflow./x.md"), (3, b"docs/agents /a.md"), (3, b"docs/ x/a.md"), (3, b"docs/a./README.md"),
+    (3, b"agents /README.md"), (3, b"docs/ a.md"), (3, b"docs/a.md "), (3, b"docs/ /a.md"),
+    (4, b"docs/a.MD"), (4, b"docs/a.mdx"), (4, b"docs/a.py"), (4, b"README"), (4, b"app.py"),
     (7, b"a.md"), (7, b"notes/a.md"), (7, b"Docs/a.md"), (7, b"readme.md"), (7, b"pkg/Changelog.md"), (7, b"src/docs/a.md"),
     (8, b"skills/README.md"), (8, b"skills/x/notes/README.md"), (8, b"docs/skills/a.md"), (8, b"docs/skills/x/a.md"),
     (8, b"Skills/x/y/CHANGELOG.md"), (8, b"skills/x/skills/y/README.md"),
