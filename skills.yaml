@@ -5742,7 +5742,7 @@ skills:
     lint:
       skill_md_max_lines: 180
       target: tech-debt-assessor
-    version: 1.1.1
+    version: 1.1.2
     type: leaf
     permissions:
       repository: read

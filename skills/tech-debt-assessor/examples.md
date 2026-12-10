@@ -274,7 +274,7 @@ Nothing below has been filed or run. A person decides.
 | 2 | `Header line defined three times (src/reports/export/)` | Next | Ticket draft | — |
 
 ### Loop offers
-- Rows 1: "Run the architecture remediation loop on `src/fulfilment/`. Question: Which of `orders.py` and `shipping.py` should stop importing its partner, so that imports run one way?"
+- Row 1: "Run the architecture remediation loop on `src/fulfilment/`. Question: Which of `orders.py` and `shipping.py` should stop importing its partner, so that imports run one way?"
 
 ### Ticket drafts
 
@@ -284,9 +284,10 @@ Before filing, check whether the new ticket would match the backlog runner's `tr
 - **From:** tech-debt assessment 2026-12-08 (revision "not recorded")
 - **Priority:** Next — score 12.0 (impact 2, drag 3, risk 2, effort 1)
 - **Affected area:** `src/reports/export/`
-- **Scope:** Each export module in this folder writes out the header line from its own constant. Move
-  that line into one constant the modules share. This is a code-only change: the exported files stay
-  byte-for-byte the same.
+- **Scope:** Each export module in this folder hardcodes the header line. Move that line into one
+  constant the modules share. This is a code-only change that moves a constant within the folder: no
+  module gains or loses a duty, no public name, signature or file format changes, and the exported files
+  stay byte-for-byte the same.
 - **Out of scope:** Editing the columns, their names or order, or the rows the exports write.
 - **Acceptance criteria:**
   1. The three export modules in `src/reports/export/` take the header line from one shared constant.
