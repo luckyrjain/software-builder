@@ -213,7 +213,7 @@ def _condition_11_reviewer() -> str:
     text = _REVIEWER.read_text(encoding="utf-8")
     start = re.search(r"^11\. ", text, re.M)
     assert start
-    end = text.index("\nDo not mark as blocking:\n", start.end())
+    end = text.index("\n12. ", start.end())
     return text[start.start() : end]
 
 

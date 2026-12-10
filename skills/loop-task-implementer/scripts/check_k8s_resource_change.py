@@ -11,7 +11,7 @@ Exit 0 prints ``OK``. Exit 1 prints ``REJECT:<code>``, the first failing rule in
 ``PATH``, ``FIELD``, ``VALUE``, ``RANGE``, ``DIFF``, ``TEXT``, ``MEANING``, ``LIMIT``. Exit 2 means it
 could not decide (bad usage, git failure, PyYAML missing, any unexpected error).
 
-Nothing in the workflow calls this script yet (wiring is C8b). It writes nothing.
+``workflow/reviewer.md`` condition 12 tells the Reviewer to run it; no code calls it. It writes nothing.
 """
 
 from __future__ import annotations
