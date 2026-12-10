@@ -338,6 +338,7 @@ def test_rule8_value_is_not_current():
         "  limits:\n    cpu: {a: 1}\n",
         "  limits: all\n",
         "  <<: {limits: {cpu: 100m}}\n",
+        "  limits:\n    <<: {cpu: 100m}\n",
     ],
 )
 def test_rule9_limit_on_reduce(limits):
@@ -541,6 +542,30 @@ def test_main_not_a_plain_modification(repo, capsys, change):
     change(repo)
     repo.commit()
     assert verdict(capsys, repo.argv()) == (1, "REJECT:DIFF")
+
+
+def test_main_old_mode_must_be_a_plain_file(repo, capsys):
+    (repo.root / PATH).chmod(0o755)
+    base = repo.commit()
+    (repo.root / PATH).chmod(0o644)
+    repo.write(PATH, HEAD_VALUES)
+    repo.commit()
+    assert verdict(capsys, repo.argv(base=base)) == (1, "REJECT:DIFF")
+
+
+def test_main_ignored_submodule_change_is_still_seen(repo, capsys):
+    repo.write(PATH, HEAD_VALUES)
+    repo.git("add", PATH)
+    repo.git("update-index", "--add", "--cacheinfo", f"160000,{repo.base},vendor/sub")
+    repo.git("commit", "-qm", "gitlink")
+    repo.git("config", "diff.ignoreSubmodules", "all")
+    assert verdict(capsys, repo.argv(head=repo.git("rev-parse", "HEAD"))) == (1, "REJECT:DIFF")
+
+
+def test_main_tag_object_is_not_a_commit_id(repo, capsys):
+    good_head(repo)
+    repo.git("tag", "-a", "-m", "t", "v1", repo.base)
+    assert verdict(capsys, repo.argv(base=repo.git("rev-parse", "v1"))) == (1, "REJECT:RANGE")
 
 
 def test_main_added_file_and_wrong_path(repo, capsys):

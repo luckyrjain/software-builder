@@ -109,7 +109,8 @@ PyYAML missing, any unexpected error). All of these must hold, otherwise it is n
    quantity of rule 4 and both `current` and `target` are strictly below it, compared as quantities. If it has
    none, an `_INCREASE` is refused unless the document has a `kind` and the mapping that holds `resources` has
    an `image` (a full container definition, not a patch or values file that may inherit a limit). This only
-   covers a limit written in the same mapping.
+   covers a limit written in the same mapping. A `<<` merge key in `resources` or `limits`, or a `limits` value
+   that is neither empty nor a mapping, is refused.
 
 Rules 7 and 8 back each other: the text rule refuses comment and formatting edits that a parse would hide; the
 parse rule refuses a matching line that is really inside a block string or another key.
@@ -181,6 +182,7 @@ Rollback is a revert in reverse order. Snyk Code is not enabled for the org (not
   gate reads the script's exit, and the no-merge rule is text too. The person who merges is the last control.
 - Condition 12 depends on the task carrying one of the two keys. A hand-written task without them that edits
   manifests is reviewed as any ordinary task.
+- The YAML library refuses some tab usage that cluster tooling may accept; such a file is refused.
 - Nothing calls the script at authoring time; D3's conventions are not enforced.
 - `current` and `target` are only as good as the report and the caller who read it.
 - The check judges the net diff, not intermediate commits.

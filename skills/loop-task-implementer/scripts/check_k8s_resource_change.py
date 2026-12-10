@@ -237,6 +237,10 @@ def _decide(args: argparse.Namespace) -> str:
     # Rule 5
     if not all(_OBJECT_ID_RE.fullmatch(sha) for sha in (args.base, args.head)):
         return "REJECT:RANGE"
+    for sha in (args.base, args.head):  # a ref named like an object id, or a tag object, is not a commit id
+        named = _git(args.repo, "rev-parse", "--verify", "-q", "--end-of-options", f"{sha}^{{commit}}", ok=(0, 1, 128))
+        if not named.returncode and named.stdout.decode().strip() != sha:
+            return "REJECT:RANGE"
     if _git(args.repo, "merge-base", "--is-ancestor", args.base, args.head, ok=(0, 1)).returncode:
         return "REJECT:RANGE"
     # Rule 6
