@@ -41,7 +41,8 @@ You receive:
   `specialist_inputs.resilience_review_origin`), with `specialist_inputs.expected_current_version` and
   `specialist_inputs.expected_target_version` for a dependency task. Blocking-standard conditions 8, 9 and 11 use
   them, on either lens. If such a condition applies and the package has no `Base commit`, raise `NEEDS_EVIDENCE`
-  for it; never treat it as passed
+  for it, with evidence beginning `origin_base_commit: `; never treat it as passed
+- `regression_gate.command` and `regression_gate.root_cause_summary`, when the task carries them (§Regression gate)
 
 Do not request or rely on the implementation author's private reasoning or self-review.
 

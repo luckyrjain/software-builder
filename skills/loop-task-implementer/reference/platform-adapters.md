@@ -233,4 +233,7 @@ any other tracker — only a GitHub Issues adapter (`gh issue comment`) is imple
 tracker-specific adapter exists for another tracker, it degrades to skipping write-back entirely, per
 that capability row's own degraded path.
 
+For `role: REVIEWER` the envelope does not replace the neutral review package: everything `workflow/orchestrator.md`
+§6 lists travels with it, the origin markers, gated-task keys and `regression_gate` fields included.
+
 Never include hidden reasoning, self-review, previous clean verdicts, or persuasive implementation framing.

@@ -7,8 +7,9 @@ For earlier history, see the `## loop-task-implementer` section in the repositor
 Also fixes a delivery gap that predates C6: the neutral review package (`orchestrator.md` §6) lists everything
 the Reviewer receives, and it did not list the origin markers that Blocking-standard conditions 8, 9 and 11 gate
 on (except the performance-gate keys), nor require `Base commit` for those tasks. It now does both, `reviewer.md`
-§Inputs says the same, and a condition with no base commit is `NEEDS_EVIDENCE`. Behaviour change:
-dependency-upgrade and incident-RCA tasks can now be blocked by conditions 8 and 9.
+§Inputs says the same. A condition with no base commit is `NEEDS_EVIDENCE` and now blocks completion. The same
+list also lacked condition 6's `regression_gate.command` and `root_cause_summary`; added. Behaviour change:
+dependency-upgrade, incident-RCA and bug-diagnosis tasks can now be blocked by conditions 8, 9 and 6.
 
 Closes gap-backlog ticket C6. A finding from `database-review`, `observability-review` or `resilience-review` may
 become one independent task for this skill, but only when the new pure classifier

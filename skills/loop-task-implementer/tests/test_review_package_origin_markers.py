@@ -50,11 +50,48 @@ def test_key_is_delivered_to_the_reviewer(section, key):
     assert f"`specialist_inputs.{key}`" in section
 
 
+def _bullet(section: str, start: str) -> str:
+    """One top-level bullet of a package list, whitespace collapsed."""
+    assert section.count(f"\n- {start}") == 1, start
+    return " ".join(section.split(f"\n- {start}", 1)[1].split("\n- ", 1)[0].split())
+
+
+ORIGIN_KEYS = [k for k in CONDITION_KEYS if k.endswith("_origin") or k.startswith("expected_")]
+
+
+@pytest.mark.parametrize("key", ORIGIN_KEYS)
+@pytest.mark.parametrize(
+    "bullet",
+    [_bullet(PACKAGE, "Origin markers:"), _bullet(INPUTS, "Origin task only:")],
+    ids=["orchestrator_package", "reviewer_inputs"],
+)
+def test_key_is_in_the_origin_bullet(bullet, key):
+    assert f"`specialist_inputs.{key}`" in bullet
+    assert "never include" not in bullet.lower()
+
+
+def test_the_package_bullet_says_to_copy_the_markers():
+    bullet = _bullet(PACKAGE, "Origin markers:")
+    assert bullet.startswith("each of `specialist_inputs.dependency_upgrade_origin`")
+    assert "that the task input carries, under the same name" in bullet
+    assert "Copy them from the task input only" in bullet
+
+
+@pytest.mark.parametrize("field", ["command", "root_cause_summary"])
+@pytest.mark.parametrize("section", [PACKAGE, INPUTS], ids=["orchestrator_package", "reviewer_inputs"])
+def test_regression_gate_field_is_delivered(section, field):
+    assert any(f"`regression_gate.{field}`" in part for part in section.split("\n- "))
+
+
 def test_an_origin_task_gets_a_base_commit():
     flat = " ".join(PACKAGE.split())
     assert "Base commit — required only when `regression_gate` is non-null, the task is gated, or it is an origin task" in flat
-    assert "conditions 8, 9 and 11 are `NEEDS_EVIDENCE`, never passed" in flat
+    assert "conditions 8, 9 and 11 are `NEEDS_EVIDENCE` and the task cannot complete while they are" in flat
 
 
-def test_a_missing_base_commit_never_passes_a_condition():
-    assert "never treat it as passed" in " ".join(INPUTS.split())
+def test_an_unevaluated_condition_blocks_completion():
+    flat = " ".join(ORCHESTRATOR.split())
+    assert "whose evidence begins `origin_base_commit: `" in flat
+    assert "step 3 does not apply to it" in flat
+    assert "An `origin_base_commit: ` item (§9) is not in that group: it blocks completion" in flat
+    assert "with evidence beginning `origin_base_commit: `; never treat it as passed" in " ".join(INPUTS.split())
