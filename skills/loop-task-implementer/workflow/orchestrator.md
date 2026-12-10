@@ -924,7 +924,8 @@ For every `NEEDS_EVIDENCE` finding:
    report (§19), never silently dropped because it was never promoted to `ACCEPTED`.
 
 For an origin task (§6), a `NEEDS_EVIDENCE` item whose evidence begins `origin_base_commit: ` (condition 8, 9 or
-11 could not be evaluated) cannot complete unresolved: step 3 does not apply to it. Rebuild the package with a
+11 could not be evaluated) cannot complete unresolved and is counted as security-sensitive
+(`security_sensitive_needs_evidence_unresolved`): step 3 does not apply to it. Rebuild the package with a
 `Base commit` and re-dispatch; if none can be computed, escalate per §19.
 
 For a gated task, a `NEEDS_EVIDENCE` item whose evidence begins `benchmark_gate: ` cannot complete
