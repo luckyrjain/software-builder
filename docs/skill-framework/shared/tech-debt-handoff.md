@@ -91,10 +91,11 @@ Before filing, check whether the new ticket would match the backlog runner's `tr
 ```
 
 `Row` is the item's position in the ranked table. `Existing ticket` is filled for every item that has a
-`ticket_ref`, whatever its outcome. It shows the ref only when the ref is a short ticket key (such as
-`ABC-123`, `#123` or `owner/repo#123`) that redaction would not alter; a URL, free text or a ref that
-redaction would alter shows as `not shown`. An `owner/repo#123` key whose owner is a person's account, or
-where it is unclear whether it is, also shows as `not shown`. The section is always present. With no `Now` or `Next` item it reads `None — no Now or Next items`. A subsection with
+`ticket_ref`, whatever its outcome. It shows the ref only when the ref is a short ticket key (`ABC-123`,
+`#123` or `owner/repo#123`) that redaction would not alter. Only those three shapes show; any
+other shape (a URL, `owner/repo/123`, lower-case `abc-123`, a path with more than two segments, free text)
+or a ref that redaction would alter shows as `not shown`. An `owner/repo#123` key whose owner is a
+person's account, or where it is unclear whether it is, also shows as `not shown`. The section is always present. With no `Now` or `Next` item it reads `None — no Now or Next items`. A subsection with
 nothing in it reads `None`.
 
 ## Content rules
