@@ -361,9 +361,9 @@ def _handoff_doc_helpers():
     return module
 
 
-def test_w3_the_blocking_standard_has_conditions_1_to_10():
+def test_w3_the_blocking_standard_has_conditions_1_to_11():
     body = _raw_section(REVIEWER, R_BLOCKING)
-    assert [int(number) for number in re.findall(r"^(\d+)\. ", body, re.M)] == list(range(1, 11))
+    assert [int(number) for number in re.findall(r"^(\d+)\. ", body, re.M)] == list(range(1, 12))
 
 
 def test_w3_condition_10_lists_equal_the_blocking_rows_of_the_handoff_table():
