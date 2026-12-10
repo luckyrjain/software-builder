@@ -378,7 +378,8 @@ A finding may be marked `PROPOSED_BLOCKING` only when it has concrete repository
 
     A finding raised under this condition is an ordinary `PROPOSED_BLOCKING` finding using the existing finding
     schema unmodified; its `evidence` field must begin with the literal prefix `"k8s_rightsizing: "` and quotes the
-    exit status and output. With no `Base commit` the script cannot be run: raise the `origin_base_commit: `
+    exit status and output. A run that did not happen (execution denied, script not found) counts the same as a
+    non-zero exit. With no `Base commit` the script cannot be run: raise the `origin_base_commit: `
     `NEEDS_EVIDENCE` item of §Inputs instead. Exit 0 checks only the shape of the change, not that the value is
     right for the workload.
 

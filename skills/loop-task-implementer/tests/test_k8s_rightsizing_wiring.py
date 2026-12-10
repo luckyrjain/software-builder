@@ -142,7 +142,17 @@ def test_the_doc_field_table_equals_the_script():
 
 def test_the_doc_stays_short_and_does_not_claim_code_enforcement():
     assert len(DOC.splitlines()) < 180
-    assert "no code" in _flat(DOC).lower()
+    assert "are workflow instructions an agent follows. No code reads its exit status" in _flat(DOC)
+
+
+def test_a_run_that_did_not_happen_blocks_and_a_moved_base_reruns_the_check():
+    assert "A run that did not happen (execution denied, script not found) counts the same as a non-zero exit" in _flat(
+        _condition_12()
+    )
+    assert (
+        "The same holds for the lens approvals of a task carrying `specialist_inputs.k8s_rightsizing_origin` or "
+        "`specialist_inputs.k8s_rightsizing_change`"
+    ) in _flat(_section(ORCHESTRATOR, "## 14. Base updates and merge queue"))
 
 
 def test_the_script_docstring_no_longer_says_nothing_calls_it():

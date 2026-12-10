@@ -127,6 +127,8 @@ parse rule refuses a matching line that is really inside a block string or anoth
 - **No autonomous merge:** `orchestrator.md` §17 treats `autonomous_merge_authorized` and
   `allowed_actions.merge` as `false` for such a task, because in a GitOps repository the merge is the deploy.
   The completion report says so and asks the person to check live utilization and autoscalers first.
+- **Moved base:** `orchestrator.md` §14 drops both lens approvals on any change of head or merge-base for such a
+  task, since rules 8 and 9 read lines outside the patch. A run that did not happen counts as a non-zero exit.
 - Condition numbering: `main` ends at 11. C7 (unmerged, no open PR) also plans condition 12; whichever merges
   second renumbers, and `test_benchmark_gate_wiring.py` `test_w3` follows.
 

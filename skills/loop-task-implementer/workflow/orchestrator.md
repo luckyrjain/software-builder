@@ -1105,6 +1105,8 @@ Any manual conflict resolution or content-changing rebase invalidates both lens 
 
 Stated exception: for a gated task **any** change of head commit or merge-base, a clean rebase or
 merge-queue integration included, invalidates both lens approvals and the gate result and acceptance.
+The same holds for the lens approvals of a task carrying `specialist_inputs.k8s_rightsizing_origin` or
+`specialist_inputs.k8s_rightsizing_change`: condition 12 reads lines outside the patch, so it must run again.
 
 Prefer a repository merge queue when available. Once handed to the merge queue, use its integration checks as authoritative and do not repeatedly rebase solely to chase a moving base branch.
 
