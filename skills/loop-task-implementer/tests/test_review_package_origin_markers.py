@@ -27,7 +27,7 @@ PACKAGE = _section(ORCHESTRATOR, "## 6. Neutral review package", "\n## ")
 
 # Condition 8 names its two version keys without the prefix.
 CONDITION_KEYS = sorted(
-    set(re.findall(r"specialist_inputs\.([a-z_]+)", BLOCKING))
+    set(re.findall(r"specialist_inputs\.([a-z0-9_]+)", BLOCKING))
     | {"expected_current_version", "expected_target_version"}
 )
 
@@ -41,6 +41,8 @@ def test_the_conditions_still_gate_on_the_expected_keys():
         "observability_review_origin",
         "resilience_review_origin",
         "benchmark_gate",
+        "k8s_rightsizing_origin",
+        "k8s_rightsizing_change",
     } <= set(CONDITION_KEYS)
 
 
@@ -56,7 +58,7 @@ def _bullet(section: str, start: str) -> str:
     return " ".join(section.split(f"\n- {start}", 1)[1].split("\n- ", 1)[0].split())
 
 
-ORIGIN_KEYS = [k for k in CONDITION_KEYS if k.endswith("_origin") or k.startswith("expected_")]
+ORIGIN_KEYS = [k for k in CONDITION_KEYS if k.endswith(("_origin", "_change")) or k.startswith("expected_")]
 
 
 @pytest.mark.parametrize("key", ORIGIN_KEYS)
@@ -86,7 +88,7 @@ def test_regression_gate_field_is_delivered(section, field):
 def test_an_origin_task_gets_a_base_commit():
     flat = " ".join(PACKAGE.split())
     assert "Base commit — required only when `regression_gate` is non-null, the task is gated, or it is an origin task" in flat
-    assert "conditions 8, 9 and 11 are `NEEDS_EVIDENCE` and the task cannot complete while they are" in flat
+    assert "conditions 8, 9, 11 and 12 are `NEEDS_EVIDENCE` and the task cannot complete while they are" in flat
 
 
 def test_an_unevaluated_condition_blocks_completion():

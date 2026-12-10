@@ -2,6 +2,22 @@
 
 For earlier history, see the `## loop-task-implementer` section in the repository root `CHANGELOG.md`.
 
+## Unreleased — C8 Kubernetes resource-request handoff (2026-12-10)
+
+Gap-backlog ticket C8, narrowed. A `READY` recommendation of `k8s-overprovisioning-datadog` may become one task that
+changes one existing CPU or memory request value in one YAML file, within half to double. Limits, replicas,
+autoscalers, Terraform and other IaC, IAM, secrets, networking, pipelines and every apply or deploy stay human.
+
+- `scripts/check_k8s_resource_change.py` (C8a, PR #414): checks the change object against the real base and head.
+- New `docs/skill-framework/shared/k8s-rightsizing-handoff.md`; one forward and one reverse row in
+  `cross-skill-escalation.md` and the regenerated `docs/README.md` routing block.
+- `reviewer.md` condition 12 (new): a task carrying `k8s_rightsizing_origin` or `k8s_rightsizing_change` is blocked
+  when the Reviewer's run of the script ends any way other than exit 0; evidence prefix `"k8s_rightsizing: "`.
+- `orchestrator.md`: both keys travel in the review package and make an origin task (`Base commit` required);
+  §17 treats merge authority as `false` for such a task.
+
+These are workflow instructions an agent follows; no code calls the script or reads its exit status.
+
 ## Unreleased — C6 database, observability and resilience review handoff (2026-12-09)
 
 Also fixes a delivery gap that predates C6: the neutral review package (`orchestrator.md` §6) lists everything

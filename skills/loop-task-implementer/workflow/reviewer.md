@@ -38,9 +38,10 @@ You receive:
 - Origin task only: the origin markers the task input carries (`specialist_inputs.dependency_upgrade_origin`,
   `specialist_inputs.incident_rca_origin`, `specialist_inputs.performance_review_origin`,
   `specialist_inputs.database_review_origin`, `specialist_inputs.observability_review_origin`,
-  `specialist_inputs.resilience_review_origin`), with `specialist_inputs.expected_current_version` and
-  `specialist_inputs.expected_target_version` for a dependency task. Blocking-standard conditions 8, 9 and 11 use
-  them, on either lens. If such a condition applies and the package has no `Base commit`, raise `NEEDS_EVIDENCE`
+  `specialist_inputs.resilience_review_origin`, `specialist_inputs.k8s_rightsizing_origin`) and
+  `specialist_inputs.k8s_rightsizing_change`, with `specialist_inputs.expected_current_version` and
+  `specialist_inputs.expected_target_version` for a dependency task. Blocking-standard conditions 8, 9, 11 and 12
+  use them, on either lens. If such a condition applies and the package has no `Base commit`, raise `NEEDS_EVIDENCE`
   for it, with evidence beginning `origin_base_commit: `; never treat it as passed
 - `regression_gate.command` and `regression_gate.root_cause_summary`, when the task carries them (§Regression gate)
 
@@ -361,6 +362,25 @@ A finding may be marked `PROPOSED_BLOCKING` only when it has concrete repository
     [database-observability-resilience-handoff.md](../../../docs/skill-framework/shared/database-observability-resilience-handoff.md)).
     A finding raised under this condition is an ordinary `PROPOSED_BLOCKING` finding using the existing finding
     schema unmodified, and its `evidence` field must begin with the literal prefix `"ops_review_config: "`.
+
+12. A task whose `specialist_inputs` carries `specialist_inputs.k8s_rightsizing_origin` or
+    `specialist_inputs.k8s_rightsizing_change`, with any value, is itself Blocking-standard condition 12 when
+    `check_k8s_resource_change.py` ends any way other than exit 0 (see
+    [k8s-rightsizing-handoff.md](../../../docs/skill-framework/shared/k8s-rightsizing-handoff.md)). On either lens,
+    write the package's `specialist_inputs` object to a new JSON file outside the repository, with exactly the keys
+    and values the package carries (nothing added, dropped or corrected), with a file tool, never through a shell
+    string. Then run the installed skill's copy (`<skill_root>` is the directory containing this skill's
+    `SKILL.md`), never the repository's copy, with the package's `Base commit` and `Head commit`:
+
+    ```bash
+    python3 -I -B "<skill_root>/scripts/check_k8s_resource_change.py" --specialist-inputs "<specialist-inputs-file>" --repo "<repo>" --base "<base-commit>" --head "<head-commit>"
+    ```
+
+    A finding raised under this condition is an ordinary `PROPOSED_BLOCKING` finding using the existing finding
+    schema unmodified; its `evidence` field must begin with the literal prefix `"k8s_rightsizing: "` and quotes the
+    exit status and output. With no `Base commit` the script cannot be run: raise the `origin_base_commit: `
+    `NEEDS_EVIDENCE` item of §Inputs instead. Exit 0 checks only the shape of the change, not that the value is
+    right for the workload.
 
 Do not mark as blocking:
 
