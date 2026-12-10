@@ -50,7 +50,7 @@ Side finding: `orchestrator.md` grew 25% (4,011 → 5,014 words) from the run-lo
 ## Epic C + D: Handoffs and scope expansion — re-verified
 
 C1 through C6 are now DONE — the first six of the eight Epic-C "analysis skill → executor" handoffs have
-shipped (C6 ships the document, a tested classifier and Reviewer conditions; nothing in the workflow calls the classifier yet). C8 ships a narrow handoff (one Kubernetes CPU or memory request value; C8a #414 and C8b, not yet merged). The remaining five tickets (C7, D1–D4) are **still open, no drift**: no commit besides C1's own
+shipped (C6 ships the document, a tested classifier and Reviewer conditions; nothing in the workflow calls the classifier yet). C8 ships a narrow handoff (one Kubernetes CPU or memory request value; C8a #414 and C8b #415, not yet merged). The remaining five tickets (C7, D1–D4) are **still open, no drift**: no commit besides C1's own
 PR #320, C2's own PR #321, C3's own PR #322, C4's own PRs (#334 through #404), C5's own PR #397 and C6's own PRs (C6a #410, C6b) touches any of these skills' composition/dependencies. Confirmed directly: of
 the eight C1–C8 analysis skills (`security-review`, `dependency-upgrade-review`, `incident-rca`,
 `performance-review`, `tech-debt-assessor`, `database-review`, `observability-review`,
