@@ -229,6 +229,7 @@ Rollback is a revert. Snyk Code not run (not enabled for the org); ruff on new P
 
 ## Revision history
 
+- Revision 6 (found after C6a merged, by another session): the design assumed the Reviewer receives the origin markers. `orchestrator.md` §6 did not deliver them or the base commit for these tasks, so conditions 9 and 11 could not have fired (nor 8, or 9 for incident RCA, before C6). C6b adds both to the package and to `reviewer.md` §Inputs, with a test over every key the Blocking standard names.
 - Revision 5: round 4 (1 medium, 7 low): SLO patterns tightened; any-depth glob wording copied from condition 9; false-block list completed; axis references fixed; resilience target always None; pinned handoff-doc sentences noted.
 - Revision 4: round 3 (3 medium, 4 low): condition-11 patterns extension-qualified with stated glob semantics; second pinned test `test_benchmark_gate_wiring.py` listed; row_id cap reconciled to 64; finding_text cells, squashing, target/report_ref sources defined; test fixtures clarified.
 - Revision 3: round 2 (1 high, 4 medium, 3 low): `row_id` made optional with a report-structure `row_ordinal` for identity and dedupe; real row columns named; `row_id` capped at 64 and run through the exclusion check; whole-token `alter`/`slo`; 11(a)/(b) patterns carry config extensions; pinned-test edits spelled out; axes renumbered 1 to 8.

@@ -35,6 +35,13 @@ You receive:
 - Gated task only (§Benchmark gate): `specialist_inputs.performance_review_origin` and
   `specialist_inputs.benchmark_gate` and, for Lens B, the `benchmark_gate_result` projection or the statement
   "no result"
+- Origin task only: the origin markers the task input carries (`specialist_inputs.dependency_upgrade_origin`,
+  `specialist_inputs.incident_rca_origin`, `specialist_inputs.performance_review_origin`,
+  `specialist_inputs.database_review_origin`, `specialist_inputs.observability_review_origin`,
+  `specialist_inputs.resilience_review_origin`), with `specialist_inputs.expected_current_version` and
+  `specialist_inputs.expected_target_version` for a dependency task. Blocking-standard conditions 8, 9 and 11 use
+  them, on either lens. If such a condition applies and the package has no `Base commit`, raise `NEEDS_EVIDENCE`
+  for it; never treat it as passed
 
 Do not request or rely on the implementation author's private reasoning or self-review.
 

@@ -4,6 +4,12 @@ For earlier history, see the `## loop-task-implementer` section in the repositor
 
 ## Unreleased — C6 database, observability and resilience review handoff (2026-12-09)
 
+Also fixes a delivery gap that predates C6: the neutral review package (`orchestrator.md` §6) lists everything
+the Reviewer receives, and it did not list the origin markers that Blocking-standard conditions 8, 9 and 11 gate
+on (except the performance-gate keys), nor require `Base commit` for those tasks. It now does both, `reviewer.md`
+§Inputs says the same, and a condition with no base commit is `NEEDS_EVIDENCE`. Behaviour change:
+dependency-upgrade and incident-RCA tasks can now be blocked by conditions 8 and 9.
+
 Closes gap-backlog ticket C6. A finding from `database-review`, `observability-review` or `resilience-review` may
 become one independent task for this skill, but only when the new pure classifier
 `scripts/classify_review_finding.py` (C6a, PR #410) returns `QUALIFYING`. Only application-code remedies qualify;

@@ -269,6 +269,11 @@ Lens A judgment, not by a path gate.
 
 ## Disclosed residuals
 
+- **How the markers reach the Reviewer.** `orchestrator.md` §6 copies the origin markers from the task input into
+  the review package, and requires `Base commit` for an origin task. Before this change the package carried
+  neither for these tasks (nor for the dependency-upgrade and incident-RCA ones), so conditions 8, 9 and 11
+  could not fire. Both steps are workflow text an agent follows, not code. The markers are only in the task input:
+  a run that rebuilds a task without its `specialist_inputs` loses them.
 - No data migration, `CREATE INDEX`, destructive DDL, production data change, alert, dashboard, SLO or routing
   change, or access to a live system is ever an autonomous task. Those findings stay in the report.
 - **Not wired.** Nothing in `orchestrator.md` or `builder.md` calls the classifier (C4 needed a separate wiring
