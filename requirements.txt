@@ -10,7 +10,7 @@ pytest-xdist>=3.8.0
 packaging>=26.3
 PyYAML>=6.0.4
 ruamel.yaml>=0.19.1
-sqlglot>=30.35.0
+sqlglot>=30.38.0
 zizmor>=1.33.1
 ruff>=0.17.6
 
