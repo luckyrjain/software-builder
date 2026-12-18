@@ -6,7 +6,7 @@
 # in the same PR.
 build>=1.6.1
 pytest>=9.2.0
-pytest-xdist>=3.8.0
+pytest-xdist>=3.9.0
 packaging>=26.3
 PyYAML>=6.0.4
 ruamel.yaml>=0.19.1
